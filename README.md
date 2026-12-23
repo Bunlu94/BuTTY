@@ -1,16 +1,18 @@
 # BuTTY
 
-**0.2.1 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
+**0.3.0 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
 
 BuTTY, Windows’ta PuTTY kullanan ağ yöneticileri için bağımsız bir macOS terminal uygulamasıdır. Klasik **Session** ekranından SSH veya seri konsol bağlantısı açabilirsin. Ayarların büyük bölümü İngilizce, ek araçlar ve bazı uyarılar Türkçedir.
 
 ## Hızlı başlangıç
 
-- **SSH** için `Host Name (or IP address)` alanına adresi veya `kullanıcı@sunucu` yaz. Portu kontrol edip **Open**’a bas. Plink ile kullanıcı adını boş bırakırsan terminal sorar. İlk bağlantıda sunucu parmak izini güvenilir bir kaynaktan doğrula. Plink ve OpenSSH ayrı sunucu kayıtları kullanır.
+- **SSH** için `Host Name (or IP address)` alanına adresi veya `kullanıcı@sunucu` yaz. Portu kontrol edip **Open**’a bas. Yalnızca adres yazdıysan ve **Connection → Data → Auto-login username** boşsa, Plink ve OpenSSH bağlantıdan önce terminalde `login as:` sorar. Burada yazdığın adı profile kaydetmez. Boş bırakırsan Mac kullanıcı adını otomatik göndermez. İlk bağlantıda sunucu parmak izini güvenilir bir kaynaktan doğrula. Plink ve OpenSSH ayrı sunucu kayıtları kullanır.
 - **Seri konsol** için kabloyu tak. **Serial**’ı seç, `Serial line` alanında USB portunu kontrol et, `Speed` alanına cihazın hızını yaz. Tek uygun port varsa otomatik seçilir. Boş ekranla karşılaşırsan Enter’a bas.
 - **Akış denetimi** PuTTY varsayılanı olan XON/XOFF ile başlar. Akış denetimi istemeyen bir ağ cihazında sol ağaçtan **Connection → Serial** sayfasına gir. **9600 · 8N1** veya **115200 · 8N1** düğmesi 8 veri biti, paritesiz, 1 dur biti ve **Flow control → None** ayarlar.
 - **Other** listesinden Telnet, Rlogin, Raw, SFTP veya yerel terminal seçebilirsin. Telnet, Rlogin ve Raw şifreleme sağlamaz. Raw için portu elle gir.
 - **Saved Sessions** alanına ad yazıp **Save**’e bas. Listeden oturumu seçip **Load** ile düzenle. Çift tıklayarak doğrudan bağlan. **Default Settings** kaydına kaydettiğin bağlantı ayarları yeni oturumlara uygulanır. Hedef adresi ve USB portu bu kayıttan çıkarılır.
+- **Paralel oturumlar** için ilk bağlantıdan itibaren **+ New Session** veya ⌘N ile yeni hedef aç. Aynı hedefe tekrar bağlanmak için **Duplicate Session** veya ⇧⌘D kullan. Her bağlantı ayrı sekmede çalışır. Aynı başlığın sonraki kopyalarında (2), (3) gibi numaralar görünür. Yeni bağlantı ekranındaki **Cancel** önceki sekmeye döner.
+- **Kapatma** için sekmenin × düğmesini veya ⇧⌘W tuşlarını kullan. Sol üstteki kırmızı düğme ve ⌘Q tüm uygulamadan çıkar. Çalışan oturumlar varsa önce onay istenir.
 - **Close window on exit** terminal oturumunu yönetir. `Only on clean exit` seçiliyken hatalı çıkıştan sonra mesajlar ekranda kalır. Son oturum kapanınca yapılandırma ekranına dönülür.
 
 ## Kısayollar ve ek özellikler
@@ -71,4 +73,4 @@ python3 Tools/putty_layout.py --fetch --check
 
 Uyarlama `config.c`, `windows/dialog.c`, `windows/putty-common.rc2`, `conf.h`, `settings.c` ve ilgili komut satırı tanımlarını temel alır. Dört PuTTY aracı doğrulanmış Homebrew paketinden alınır. [PuTTY lisansı](Licenses/PuTTY.txt) ve SwiftTerm lisansı uygulama içindeki **Help** ekranında da bulunur.
 
-BuTTY bağımsız bir uyarlamadır. PuTTY’nin tüm gelişmiş SSH ayarlarını, X11, SUPDUP ve Pageant arayüzlerini içermez. Testler profil doğrulaması, komut seçenekleri, sanal seri port, yerel Telnet ve Raw TCP ile Plink, PSCP ve PSFTP üzerinden SSH sürüm satırı alışverişini kapsar. PuTTYgen geçici bir test anahtarını PPK ve OpenSSH biçimleri arasında dönüştürür ve parmak izinin aynı kaldığını kontrol eder. Gerçek cihazla giriş, fiziksel seri kablo ve dosya aktarımı ayrıca doğrulanmalıdır.
+BuTTY bağımsız bir uyarlamadır. PuTTY’nin tüm gelişmiş SSH ayarlarını, X11, SUPDUP ve Pageant arayüzlerini içermez. Testler SSH kullanıcı adı istemini ve girilen adın doğru programa aktarılmasını, profil doğrulamasını, komut seçenekleri, sanal seri port, yerel Telnet ve Raw TCP ile Plink, PSCP ve PSFTP üzerinden SSH sürüm satırı alışverişini kapsar. PuTTYgen geçici bir test anahtarını PPK ve OpenSSH biçimleri arasında dönüştürür ve parmak izinin aynı kaldığını kontrol eder. Gerçek cihazla giriş, fiziksel seri kablo ve dosya aktarımı ayrıca doğrulanmalıdır.

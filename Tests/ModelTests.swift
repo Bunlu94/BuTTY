@@ -42,10 +42,16 @@ enum ModelTests {
 
         var interactive = Profile()
         interactive.host = "192.0.2.26"
+        let loginPath = "/App/path with spaces/butty-login"
+        let plinkPath = "/App/path with spaces/plink"
+        let openLogin = try interactive.launch(helper: helper)
+        precondition(openLogin.executable == loginPath)
+        precondition(openLogin.args == ["openssh", "-p", "22", "-o", "ServerAliveInterval=30", "-t",
+                                        "-o", "ForwardAgent=no", "--", "192.0.2.26"])
         interactive.usePlink = true
         let login = try interactive.launch(helper: helper)
-        precondition(login.executable == "/App/path with spaces/plink")
-        precondition(login.args == ["-ssh", "-2", "-t", "-P", "22", "-a", "192.0.2.26"])
+        precondition(login.executable == loginPath)
+        precondition(login.args == ["plink", "-ssh", "-2", "-t", "-P", "22", "-a", "192.0.2.26"])
         precondition(!login.args.contains("-l") && !login.args.contains("-batch"))
         let ppk = dir.appendingPathComponent("network key.PPK")
         try Data("synthetic fixture, not a real key".utf8).write(to: ppk)
@@ -55,7 +61,7 @@ enum ModelTests {
         win.usePlink = false
         win.agentForwarding = true
         let puTTY = try win.launch(helper: helper)
-        precondition(win.usesPlink && puTTY.executable == login.executable)
+        precondition(win.usesPlink && puTTY.executable == plinkPath)
         precondition(puTTY.args == ["-ssh", "-2", "-t", "-P", "2222", "-A", "-l", "operator", "-4", "-C",
                                     "-i", ppk.path, "-L", "127.0.0.1:8080:web.example:443",
                                     "-R", "127.0.0.1:8080:[::1]:8000", "-D", "127.0.0.1:1080", "edge-01"])
@@ -98,6 +104,11 @@ enum ModelTests {
             var options = Profile()
             options.host = "host.example"
             options.usePlink = plink
+            options.user = " ops_1.+- "
+            let direct = try options.launch(helper: helper)
+            precondition(direct.executable == (plink ? plinkPath : "/usr/bin/ssh"))
+            precondition(direct.args.suffix(plink ? 3 : 2) == (plink ? ["-l", "ops_1.+-", "host.example"] : ["--", "ops_1.+-@host.example"]))
+            options.user = "  "
             options.agentForwarding = true
             let standard = try options.launch(helper: helper).args
             precondition(standard.contains("-t") && standard.contains("-A"))
@@ -111,14 +122,23 @@ enum ModelTests {
             options.noShell = true
             reject("empty tunnel-only session") { _ = try options.launch(helper: helper) }
             options.forwards = [Forward(mode: "D", listen: 1080)]
-            let tunnel = try options.launch(helper: helper).args
+            let prompted = try options.launch(helper: helper)
+            precondition(prompted.executable == loginPath && prompted.args.first == (plink ? "plink" : "openssh"))
+            precondition(prompted.args.last == options.host)
+            let tunnel = prompted.args
             precondition(tunnel.contains("-N") && tunnel.contains("-D"))
             precondition(!tunnel.contains("-t") && !tunnel.contains("-T"))
             options.kind = .sftp
             options.forwards = []
-            let transfer = try options.launch(helper: helper).args
+            let sftpLogin = try options.launch(helper: helper)
+            precondition(sftpLogin.executable == "/usr/bin/sftp")
+            let transfer = sftpLogin.args
             precondition(transfer.contains("IdentityAgent=none"))
             precondition(!transfer.contains("-t") && !transfer.contains("-T") && !transfer.contains("-N"))
+            options.usePSFTP = true
+            let psftpLogin = try options.launch(helper: helper)
+            precondition(psftpLogin.executable == "/App/path with spaces/psftp")
+            precondition(psftpLogin.args == ["-2", "-P", "22", "-noagent", "host.example"])
         }
 
         for bad in ["-oProxyCommand=foo", "host command", "example:22", "999.0.0.1", "10.0.0", "10..1.2", "::g", "[::1]:22", "a\u{0}b", "abc;ls", "@host", "bad@bad@host", "a..com", "user@-F"] {
@@ -169,7 +189,7 @@ enum ModelTests {
         legacy.port = legacy.kind.defaultPort
         legacy.host = "operator@legacy.example"
         let rlogin = try legacy.launch(helper: helper)
-        precondition(rlogin.executable == login.executable)
+        precondition(rlogin.executable == plinkPath)
         precondition(rlogin.args == ["-rlogin", "-P", "513", "-l", "operator", "legacy.example"])
         legacy.host = "legacy.example"
         legacy.port = 1513
@@ -213,6 +233,6 @@ enum ModelTests {
         reject("unknown schema") { _ = try ProfileStore.read(from: output) }
         try Data("bad data".utf8).write(to: output)
         reject("malformed archive") { _ = try ProfileStore.read(from: output) }
-        print("PASS: OpenSSH, interactive Plink and PPK, SFTP, serial, raw TCP, telnet, local, input validation, tunnel rules, JSON compatibility, private file permissions")
+        print("PASS: SSH login routing, OpenSSH, Plink and PPK, SFTP, PSFTP, serial, raw TCP, telnet, rlogin, local, input validation, tunnel rules, JSON compatibility, private file permissions")
     }
 }

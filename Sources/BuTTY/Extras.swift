@@ -167,7 +167,8 @@ private struct QuickGuide: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 17) {
-                row("Open an SSH session", "In Session, enter a host name or IP address, choose SSH and click Open. Verify the host key fingerprint before accepting it. Select Plink or OpenSSH under SSH. Use Credentials for your private key and Tunnels for port forwarding.", "terminal")
+                row("Open an SSH session", "In Session, enter a host name or IP address, choose SSH and click Open. Enter your username at “login as:” or specify it in user@host or Connection → Data. Verify the host key fingerprint before accepting it. Select Plink or OpenSSH under SSH. Use Credentials for your private key and Tunnels for port forwarding.", "terminal")
+                row("Parallel sessions", "Use + New Session (⌘N) to open a new tab. Duplicate Session (⇧⌘D) connects to the same destination again. Close a single tab with its × or ⇧⌘W. The red window button quits BuTTY and closes all sessions after confirmation.", "rectangle.on.rectangle")
                 row("Serial console", "Connect the cable and choose Serial. Select the port and enter the speed specified by the device. For 9600 8N1, set 9600 baud, 8 data bits, no parity and 1 stop bit. Check flow control under Serial.", "cable.connector")
                 row("Keyboard and mouse", "By default, selecting copies and right-clicking pastes. Change this under Selection. On Serial, Telnet or Raw, press Control+] then q to close or ? for help. On Serial and Telnet, b after Control+] sends Break.", "keyboard")
                 row("Saved Sessions", "Enter a name in Saved Sessions and click Save. Select the name and click Load to review your settings before opening. Never store passwords in notes or snippets.", "bookmark")

@@ -276,14 +276,20 @@ struct Profile: Identifiable, Codable, Hashable {
                 args += ["-" + rule.mode, value]
             }
         }
+        let siblings = URL(fileURLWithPath: helper).deletingLastPathComponent()
         if plink {
-            let executable = URL(fileURLWithPath: helper).deletingLastPathComponent().appendingPathComponent(fileTransfer ? "psftp" : "plink").path
-            // Endpoint.host rejects option prefixes. Leave stdin interactive for login and trust prompts.
             args.append(target.host)
-            return (executable, args)
+        } else {
+            let destination = (target.user.isEmpty ? "" : target.user + "@") + (fileTransfer ? Endpoint.bracket(target.host) : target.host)
+            args += ["--", destination]
         }
-        let destination = (target.user.isEmpty ? "" : target.user + "@") + (fileTransfer ? Endpoint.bracket(target.host) : target.host)
-        args += ["--", destination]
+        if kind == .ssh && target.user.isEmpty {
+            // The prompt supplies -l to the selected backend, preserving its original arguments.
+            return (siblings.appendingPathComponent("butty-login").path, [plink ? "plink" : "openssh"] + args)
+        }
+        if plink {
+            return (siblings.appendingPathComponent(fileTransfer ? "psftp" : "plink").path, args)
+        }
         return (fileTransfer ? "/usr/bin/sftp" : "/usr/bin/ssh", args)
     }
 }

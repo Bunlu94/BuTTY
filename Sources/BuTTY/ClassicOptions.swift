@@ -88,8 +88,8 @@ struct ClassicOptions: View {
                 }.disabled(!w.draft.kind.usesSSH && w.draft.kind != .rlogin)
                 Text("You can also enter user@host in the Session page. Use the same username in both places, or leave one blank.")
                     .fixedSize(horizontal: false, vertical: true)
-                if w.draft.usesPlink {
-                    Text("Leave blank to enter the username when connecting.")
+                if w.draft.kind == .ssh {
+                    Text("Leave both usernames blank for the SSH terminal to ask “login as:” each time.")
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

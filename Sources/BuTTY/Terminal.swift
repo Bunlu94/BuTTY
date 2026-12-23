@@ -212,7 +212,7 @@ private final class BellOverload: @unchecked Sendable {
         view.changeScrollback(Self.lines)
     }
     func start() {
-        guard !started else { return }
+        guard !started, !ended else { return }
         started = true
         if spec.profile?.logging == true { record() }
         status = "Running"
@@ -234,7 +234,12 @@ private final class BellOverload: @unchecked Sendable {
         } catch { problem = "Could not open the log. " + error.localizedDescription }
     }
     func stopRecording() { view.setReceivedBytes(nil); capture = nil }
-    func close() { if started && !ended { view.terminate() }; stopRecording() }
+    func close() {
+        onExit = nil
+        if started && !ended { view.terminate() }
+        ended = true
+        stopRecording()
+    }
     func focus() { if let window = view.window { window.makeFirstResponder(view) } }
     func search() {
         let item = NSMenuItem()
@@ -271,7 +276,7 @@ private final class BellOverload: @unchecked Sendable {
 struct TerminalSurface: NSViewRepresentable {
     let session: Session
     func makeNSView(context:Context) -> ConsoleView {
-        DispatchQueue.main.async { [weak session] in session?.start(); session?.focus() }
+        DispatchQueue.main.async { [weak session] in session?.focus() }
         return session.view
     }
     func updateNSView(_ view:ConsoleView,context:Context) {}

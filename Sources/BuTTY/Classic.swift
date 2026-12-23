@@ -39,10 +39,12 @@ private struct FlatButton: ButtonStyle {
 }
 struct ConfigurationWindow:NSViewRepresentable {
     let terminal:Bool
+    let barHeight:CGFloat
     let preferred:NSSize?
     let title:String
     final class State {
         var previous:Bool?
+        var previousBarHeight:CGFloat = 0
         var size:NSSize?
     }
     func makeCoordinator()->State {State()}
@@ -51,11 +53,23 @@ struct ConfigurationWindow:NSViewRepresentable {
         let state = context.coordinator
         DispatchQueue.main.async { [weak view] in
             guard let win = view?.window else {return}
+            // Quit before closing the single workspace, so cancelling the quit
+            // confirmation leaves the window and all its running sessions intact.
+            if let close = win.standardWindowButton(.closeButton) {
+                close.target = NSApp
+                close.action = #selector(NSApplication.terminate(_:))
+            }
             if win.title != title { win.title=title }
-            guard state.previous != terminal else { return }
-            if state.previous==true { state.size=win.contentRect(forFrameRect:win.frame).size }
-            state.previous=terminal
-            let size=terminal ? (preferred ?? state.size ?? configSize) : configSize
+            guard state.previous != terminal || state.previousBarHeight != barHeight else { return }
+            if state.previous == true {
+                state.size = win.contentRect(forFrameRect:win.frame).size
+            }
+            if barHeight == 0 { state.size = nil }
+            state.previous = terminal
+            state.previousBarHeight = barHeight
+            var size = terminal ? (preferred ?? configSize) : configSize
+            size.height += barHeight
+            if terminal, let saved = state.size { size = saved }
             let old=win.frame
             var frame=win.frameRect(forContentRect:NSRect(origin:.zero,size:size))
             frame.origin=NSPoint(x:old.midX-frame.width/2,y:old.midY-frame.height/2)

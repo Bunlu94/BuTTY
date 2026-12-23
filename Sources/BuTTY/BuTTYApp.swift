@@ -10,11 +10,7 @@ import SwiftTerm
         w.tabs.forEach{$0.close()}
         return .terminateNow
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { false }
-    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool {
-        if !flag {sender.windows.first(where:{$0.canBecomeMain})?.makeKeyAndOrderFront(nil)}
-        return true
-    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
 }
 struct Shortcuts:Commands {
     @ObservedObject var w:Workspace
@@ -34,7 +30,7 @@ struct Shortcuts:Commands {
         CommandMenu("Session"){
             Button("Previous Tab"){w.cycle(-1)}.keyboardShortcut("[",modifiers:[.command,.shift])
             Button("Next Tab"){w.cycle(1)}.keyboardShortcut("]",modifiers:[.command,.shift])
-            Button("Duplicate Session"){if let p=w.commandTarget?.spec.profile {w.connect(p)}}.disabled(w.active?.spec.profile == nil && w.aux?.spec.profile == nil).keyboardShortcut("d",modifiers:[.command,.shift])
+            Button("Duplicate Session"){w.duplicateSession()}.disabled(w.active?.spec.profile == nil && w.aux?.spec.profile == nil).keyboardShortcut("d",modifiers:[.command,.shift])
             Button("Close Session"){if let t=w.commandTarget {w.close(t)}}.keyboardShortcut("w",modifiers:[.command,.shift]).disabled(w.commandTarget == nil)
             Divider()
             Button("Find…"){w.commandTarget?.search()}.disabled(w.commandTarget==nil).keyboardShortcut("f")

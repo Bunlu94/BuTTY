@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 app=dist/BuTTY.app
 bin="$app/Contents/MacOS"
-if [[ ! -x "$bin/BuTTY" ]]; then /bin/bash build.sh; fi
+if [[ ! -x "$bin/BuTTY" || ! -x "$bin/butty-login" ]]; then /bin/bash build.sh; fi
 /usr/bin/codesign --verify --strict --deep "$app"
 [[ "$(/usr/bin/plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")" == PuTTY.icns ]]
 /usr/bin/cmp .build/PuTTY.icns "$app/Contents/Resources/PuTTY.icns"
@@ -15,6 +15,7 @@ compile=(/usr/bin/swiftc -swift-version 5 -module-cache-path .build/cache Source
 .build/ModelTests
 "${compile[@]}" Sources/BuTTY/Migration.swift Tests/MigrationTests.swift -o .build/MigrationTests
 .build/MigrationTests
+python3 Tests/login_test.py
 python3 Tests/console_test.py
 python3 Tests/loopback.py "$bin/butty-console" "$bin/plink"
 for applet in plink puttygen pscp psftp; do

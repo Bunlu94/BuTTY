@@ -204,7 +204,15 @@ enum Pane: String, Identifiable {
     }
     func add(_ spec:RunSpec) {
         guard FileManager.default.isExecutableFile(atPath:spec.executable) else {message="Yardımcı program bulunamadı. \(spec.executable)";return}
-        let tab=Session(spec)
+        // Give repeated connections stable, distinct titles without changing the saved profile.
+        let used = Set(tabs.map { $0.spec.title })
+        var title = spec.title
+        var copy = 2
+        while used.contains(title) {
+            title = "\(spec.title) (\(copy))"
+            copy += 1
+        }
+        let tab = Session(RunSpec(title:title, executable:spec.executable, args:spec.args, profile:spec.profile))
         tab.onExit = { [weak self, weak tab] code in
             guard let policy=tab?.spec.profile?.exitPolicy, policy == .always || (policy == .clean && code == 0) else { return }
             DispatchQueue.main.async { [weak self, weak tab] in
@@ -212,11 +220,22 @@ enum Pane: String, Identifiable {
                 self.close(tab)
             }
         }
-        tabs.append(tab); select(tab)
+        tabs.append(tab)
+        select(tab)
+        // A quick series of duplicates can skip rendering an intermediate tab.
+        // Start each PTY exactly once, independently of which surface SwiftUI mounts.
+        tab.start()
+    }
+    func duplicateSession() {
+        if let profile = commandTarget?.spec.profile { connect(profile) }
     }
     func select(_ tab: Session) {
+        guard tabs.contains(where: { $0.id == tab.id }) else { return }
         current=tab.id; second=nil
-        DispatchQueue.main.async {tab.focus()}
+        DispatchQueue.main.async { [weak self, weak tab] in
+            guard let tab, self?.current == tab.id else { return }
+            tab.focus()
+        }
     }
     func cycle(_ offset:Int) {
         guard !tabs.isEmpty else {return}
@@ -225,10 +244,19 @@ enum Pane: String, Identifiable {
     }
     func close(_ tab: Session) {
         if !tab.ended && tab.started && !confirm("“\(tab.spec.title)” kapatılsın mı?", "Bu sekmedeki bağlantı ve çalışan işlem sonlanır.",action:"Kapat") {return}
+        guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         tab.close()
-        tabs.removeAll{$0.id==tab.id}
-        if tab.id==current {current=second ?? tabs.last?.id; second=nil}
-        if tab.id==second {second=nil}
+        tabs.remove(at:index)
+        if tab.id == previous { previous = nil }
+        if tab.id == current {
+            current = second ?? (tabs.isEmpty ? nil : tabs[min(index, tabs.count-1)].id)
+            second = nil
+        } else if tab.id == second {
+            second = nil
+        } else {
+            // Closing a background tab must not steal the keyboard from the other pane.
+            return
+        }
         active?.focus()
     }
     func showLogs() {

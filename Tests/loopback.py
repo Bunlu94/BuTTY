@@ -2,7 +2,7 @@
 """BuTTY's production helpers over real loopback TCP and a fresh local PTY.
 
 Usage: python3 Tests/loopback.py /path/to/butty-console [path/to/plink]
-Tests for Plink, PSCP and PSFTP use fresh temporary home directories and stop
+SSH client tests use fresh temporary home directories and stop
 at the SSH version lines; no key exchange or login is attempted by the peer.
 """
 import contextlib
@@ -121,6 +121,73 @@ def console_test(exe, mode):
     print(f"PASS {mode} TCP over loopback, PTY and clean shutdown", flush=True)
 
 
+def client_banner(conn, mode):
+    """Read only the identification line. The peer never sends binary packets."""
+    banner = bytearray()
+    deadline = time.monotonic() + TIMEOUT
+    while len(banner) < 255 and not banner.endswith(b"\n"):
+        conn.settimeout(max(0.01, deadline - time.monotonic()))
+        c = conn.recv(1)
+        if not c:
+            break
+        banner += c
+    check(banner.startswith(b"SSH-2.0-") and banner.endswith(b"\n"),
+          mode+": missing SSH identification line")
+    return banner
+
+
+def parallel_login_test(exe):
+    with contextlib.ExitStack() as stack:
+        sessions = []
+        for i, backend in enumerate(("plink", "openssh", "plink")):
+            server, port = stack.enter_context(listener())
+            home = stack.enter_context(tempfile.TemporaryDirectory(prefix="butty-pty-"))
+            env = {"HOME": home, "PUTTYDIR": home, "XDG_CONFIG_HOME": home, "TMPDIR": home,
+                   "PATH": "/usr/bin:/bin", "LC_ALL": "C"}
+            master, slave = pty.openpty()
+            stack.callback(os.close, master)
+            stack.callback(os.close, slave)
+            if backend == "plink":
+                args = ["-ssh", "-2", "-t", "-P", port, "-a", "-noagent", "-batch", HOST]
+            else:
+                args = ["-F", "/dev/null", "-p", port, "-t", "-o", "IdentityAgent=none",
+                        "-o", "IdentityFile=none", "-o", "BatchMode=yes", "--", HOST]
+            proc = stack.enter_context(child([str(exe), backend, *args], env=env, cwd=home,
+                                             stdin=slave, stdout=slave, stderr=slave))
+            sessions.append((server, master, proc, backend, f"fixture{i}".encode()))
+
+        for _, master, _, backend, _ in sessions:
+            receive(master, b"login as: ", backend + " prompt")
+        check(not select.select([s[0] for s in sessions], [], [], 0.2)[0],
+              "SSH connected before username submission")
+        for _, master, _, _, user in sessions:
+            os.write(master, user + b"\r")
+        for _, master, _, backend, user in sessions:
+            receive(master, user + b"\r\n", backend + " username echo")
+
+        peers = []
+        for server, master, proc, backend, _ in sessions:
+            conn, addr = server.accept()
+            stack.enter_context(conn)
+            check(addr[0] == HOST, "unexpected peer")
+            expected = b"PuTTY" if backend == "plink" else b"OpenSSH"
+            check(expected in client_banner(conn, backend), "wrong SSH backend")
+            peers.append((conn, proc, master))
+        # No server banner: all clients must still be waiting for identification.
+        while peers:
+            check(all(p.poll() is None for _, p, _ in peers), "another SSH tab exited early")
+            conn, proc, master = peers.pop()
+            conn.close()
+            # Plink can wait for its last diagnostic to drain before restoring
+            # the terminal. Consume PTY output as SwiftTerm does in a real tab.
+            deadline = time.monotonic() + TIMEOUT
+            while proc.poll() is None and time.monotonic() < deadline:
+                if select.select([master], [], [], 0.05)[0]:
+                    os.read(master, 4096)
+            check(proc.wait(timeout=0.5) > 0, "expected disconnect before authentication")
+    print("PASS three simultaneous SSH PTYs, independent prompts, banners and disconnects", flush=True)
+
+
 def ssh_test(exe, mode):
     with tempfile.TemporaryDirectory(prefix="butty-plink-") as home, listener() as (server, port):
         env = {"HOME": home, "PUTTYDIR": home, "XDG_CONFIG_HOME": home, "TMPDIR": home,
@@ -140,17 +207,7 @@ def ssh_test(exe, mode):
                 check(addr[0] == HOST, "unexpected peer")
                 conn.settimeout(TIMEOUT)
                 conn.sendall(b"SSH-2.0-BuTTY_local_test\r\n")
-                # Read only the client identification line; the peer never sends binary packets.
-                banner = bytearray()
-                deadline = time.monotonic() + TIMEOUT
-                while len(banner) < 255 and not banner.endswith(b"\n"):
-                    conn.settimeout(max(0.01, deadline - time.monotonic()))
-                    c = conn.recv(1)
-                    if not c:
-                        break
-                    banner += c
-                check(banner.startswith(b"SSH-2.0-") and banner.endswith(b"\n"),
-                      mode+": missing SSH identification line")
+                client_banner(conn, mode)
             check(proc.wait(timeout=TIMEOUT) > 0, mode+" should report the deliberate early close")
     print(f"PASS {exe.name} ({mode}) SSH version exchange, intentional disconnect before authentication", flush=True)
 
@@ -178,6 +235,7 @@ if __name__ == "__main__":
     for protocol in ("raw", "telnet"):
         console_test(helper, protocol)
     if plink.is_file():
+        parallel_login_test(helper.with_name("butty-login"))
         ssh_test(plink,"plink")
         for mode in ("scp","sftp"):
             ssh_test(plink.with_name("pscp"), mode)

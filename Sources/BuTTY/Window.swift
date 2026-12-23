@@ -91,13 +91,19 @@ struct SessionTab:View {
     @ObservedObject var tab:Session
     @ObservedObject var w:Workspace
     var body:some View {
-        HStack(spacing:7) {
-            Circle().fill(tab.ended ? Color.secondary : Color.teal).frame(width:7,height:7)
-            Text(tab.spec.title).lineLimit(1).truncationMode(.middle).frame(maxWidth:154)
-            Button {w.close(tab)} label:{Image(systemName:"xmark").font(.system(size:10,weight:.semibold)).padding(3)}.buttonStyle(.plain).help("Close Session")
-        }.padding(.horizontal,10).padding(.vertical,7)
+        HStack(spacing:0) {
+            Button { w.select(tab) } label: {
+                HStack(spacing:7) {
+                    Circle().fill(tab.ended ? Color.secondary : Color.teal).frame(width:7,height:7)
+                    Text(tab.spec.title).lineLimit(1).truncationMode(.middle).frame(maxWidth:154)
+                }.padding(.leading,10).padding(.trailing,5).frame(height:28).contentShape(Rectangle())
+            }.help(tab.spec.title)
+            Button { w.close(tab) } label: {
+                Image(systemName:"xmark").font(.system(size:10,weight:.semibold))
+                    .frame(width:22,height:28).contentShape(Rectangle())
+            }.accessibilityLabel("Close Session – " + tab.spec.title).help("Close Session")
+        }.buttonStyle(.plain).padding(.trailing,3)
             .background(w.current==tab.id || w.second==tab.id ? Color.primary.opacity(0.11) : Color.clear, in:RoundedRectangle(cornerRadius:7))
-            .contentShape(Rectangle()).onTapGesture {w.select(tab)}
             .contextMenu {
                 if let p=tab.spec.profile {
                     Button("Duplicate Session") {w.connect(p)}
@@ -113,7 +119,7 @@ struct SessionPanel:View {
     @ObservedObject var w:Workspace
     var body:some View {
         VStack(spacing:0) {
-            if w.tabs.count>1 || w.sidebar || session.ended {
+            if w.second != nil || w.sidebar || session.ended {
             HStack(spacing:12) {
                 Text(session.spec.profile?.kind.label ?? "Araç").font(.caption.weight(.bold)).foregroundStyle(.secondary)
                 Text(session.spec.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
@@ -139,7 +145,7 @@ struct SessionPanel:View {
             }.buttonStyle(.plain).padding(.horizontal,12).frame(height:36)
             }
             TerminalSurface(session:session).id(session.id).padding(.leading,6).padding(.vertical,5).background(Color(nsColor:session.view.nativeBackgroundColor))
-            if w.tabs.count>1 || w.sidebar || session.ended || session.capture != nil {
+            if w.second != nil || w.sidebar || session.ended || session.capture != nil {
             HStack(spacing:8){
                 Circle().fill(session.ended ? Color.secondary : Color.teal).frame(width:7,height:7)
                 Text(session.status)
@@ -159,49 +165,78 @@ struct SessionPanel:View {
 
 struct MainWindow:View {
     @ObservedObject var w:Workspace
-    var bar:some View {
+    private var barHeight: CGFloat { w.tabs.isEmpty ? 0 : 38 }
+
+    private var bar: some View {
         HStack(spacing:10) {
-            Button {w.sidebar.toggle()} label:{Image(systemName:"sidebar.left")}.help("Kenar çubuğunu göster veya gizle")
-            Button { w.home() } label:{Image(systemName:w.current == nil ? "house.fill":"house")}.help("Bağlantı ekranı")
+            if w.active != nil {
+                Button { w.sidebar.toggle() } label: { Image(systemName:"sidebar.left") }
+                    .help("Toggle Sidebar  ⌘0")
+                Button { w.home() } label: { Image(systemName:"house") }
+                    .help("Session settings")
+            } else {
+                Label("New Session",systemImage:"plus").fontWeight(.medium)
+            }
             Divider().frame(height:18)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal,showsIndicators:false) {
                     HStack(spacing:3) {
-                        if w.tabs.isEmpty { Text("Bağlantılar").font(.callout).foregroundStyle(.secondary).padding(.leading,4) }
                         ForEach(w.tabs){t in SessionTab(tab:t,w:w).id(t.id)}
                     }.frame(height:34)
-                }.onChange(of:w.current){_,id in if let id {proxy.scrollTo(id)}}
+                }.onChange(of:w.current,initial:true) { _, id in
+                    if let id { proxy.scrollTo(id) }
+                }
             }
-            if w.tabs.count > 1 && w.current != nil {
+            if w.tabs.count > 1 {
                 Menu {
-                    Button("Tek görünüm"){w.second=nil}
-                    ForEach(w.tabs.filter{$0.id != w.current}) { t in Button(t.spec.title){w.second=t.id} }
-                } label:{Image(systemName:"rectangle.split.2x1")}.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Yan yana görüntüle")
+                    ForEach(w.tabs) { t in
+                        Button { w.select(t) } label: {
+                            if w.current == t.id { Label(t.spec.title,systemImage:"checkmark") }
+                            else { Text(t.spec.title) }
+                        }
+                    }
+                    if w.current != nil {
+                        Divider()
+                        if w.second != nil { Button("Single View"){w.second=nil} }
+                        Menu("Show Side by Side") {
+                            ForEach(w.tabs.filter{$0.id != w.current}) { t in Button(t.spec.title){w.second=t.id} }
+                        }
+                    }
+                } label: { Image(systemName:"chevron.down") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("All Sessions")
             }
-            if w.current != nil {
-                Button{w.sheet = .tools} label:{Image(systemName:"wrench.and.screwdriver")}.help("Araçlar")
+            if w.active != nil {
+                Button{w.sheet = .tools} label:{Image(systemName:"wrench.and.screwdriver")}.help("Tools")
+                Button { w.duplicateSession() } label: {
+                    Image(systemName:"plus.square.on.square").frame(width:20,height:26).contentShape(Rectangle())
+                }.help("Duplicate Session  ⇧⌘D").accessibilityLabel("Duplicate Session")
+                    .disabled(w.active?.spec.profile == nil && w.aux?.spec.profile == nil)
+                Divider().frame(height:18)
+                Button { w.fresh() } label: {
+                    Label("New Session",systemImage:"plus").fontWeight(.medium)
+                        .frame(height:28).contentShape(Rectangle())
+                }.help("New Session  ⌘N")
             }
-            Button{w.fresh()} label:{Image(systemName:"plus")}.help("Yeni bağlantı")
-        }.buttonStyle(.plain).padding(.horizontal,15).frame(height:44).background(.bar)
+        }.buttonStyle(.plain).padding(.horizontal,12).frame(height:barHeight).background(.bar)
+            .overlay(alignment:.bottom){ Divider() }
     }
+
     var body:some View {
-        Group {
+        VStack(spacing:0) {
+            if !w.tabs.isEmpty { bar }
             if let t=w.active {
                 HStack(spacing:0) {
                     if w.sidebar { ProfileSidebar(w:w) }
-                    VStack(spacing:0) {
-                        if w.tabs.count>1 || w.sidebar {bar; Divider()}
-                        HSplitView {
-                            SessionPanel(session:t,w:w).id(t.id)
-                            if let right=w.aux {SessionPanel(session:right,w:w).id(right.id)}
-                        }
+                    HSplitView {
+                        SessionPanel(session:t,w:w).id(t.id)
+                        if let right=w.aux {SessionPanel(session:right,w:w).id(right.id)}
                     }
                 }.frame(minWidth:430,minHeight:260)
             } else {
                 ClassicConfiguration(w:w)
             }
         }
-        .background(ConfigurationWindow(terminal:w.active != nil, preferred:w.tabs.count==1 && !w.sidebar ? w.active?.initialSize : nil, title:w.active.map{$0.spec.title+" - BuTTY"} ?? "BuTTY Configuration"))
+        .background(ConfigurationWindow(terminal:w.active != nil, barHeight:barHeight, preferred:w.active?.initialSize, title:w.active.map{$0.spec.title+" - BuTTY"} ?? "BuTTY Configuration"))
         .sheet(item:$w.sheet){ pane in
             if pane == .tools {
                 UtilitiesPane(profile:w.toolsProfile,run:w.run).frame(width:650,height:535)
