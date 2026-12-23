@@ -9,7 +9,7 @@ extension ConnectionKind {
         case .ssh: return "terminal"
         case .sftp: return "folder.badge.gearshape"
         case .serial: return "cable.connector"
-        case .telnet: return "network"
+        case .telnet, .rlogin: return "network"
         case .raw: return "point.3.connected.trianglepath.dotted"
         case .local: return "macbook"
         }
@@ -31,7 +31,12 @@ enum Pane: String, Identifiable {
     @Published var sheet: Pane? {
         willSet { if newValue == .tools { toolsProfile = commandTarget?.spec.profile ?? draft } }
     }
-    @Published var sidebar = true
+    @Published var sidebar = false
+    @Published var selectedSaved: UUID?
+    @Published var savedName = ""
+    @Published var page = "Session"
+    @Published var other: ConnectionKind = .telnet
+    @Published var previous: UUID?
     @Published var message: String?
     @Published var devices:[String] = []
     @Published var section = 0
@@ -48,7 +53,7 @@ enum Pane: String, Identifiable {
         return active
     }
     var ordered:[Profile] {
-        profiles.filter { p in filter.isEmpty || [p.name,p.group,p.user,p.host,p.device,p.notes,p.kind.label].contains { $0.localizedCaseInsensitiveContains(filter) } }.sorted {
+        profiles.filter { $0.isDefault != true }.filter { p in filter.isEmpty || [p.name,p.group,p.user,p.host,p.device,p.notes,p.kind.label].contains { $0.localizedCaseInsensitiveContains(filter) } }.sorted {
             if $0.favorite != $1.favorite {return $0.favorite}
             return $0.title.localizedStandardCompare($1.title) == .orderedAscending
         }
@@ -57,7 +62,14 @@ enum Pane: String, Identifiable {
         draft.usePlink = true
         do { profiles = try ProfileStore.load() }
         catch { readFailure=true; message="Profiller okunamadı. Dosya korunuyor. " + error.localizedDescription }
-        scanDevices()
+        fresh()
+    }
+    var defaults: Profile {
+        var p = profiles.first(where: { $0.isDefault == true }) ?? Profile()
+        p.id = UUID(); p.name = ""; p.host = ""; p.device = ""; p.isDefault = nil
+        p.usePlink = p.usePlink ?? true
+        p.usePSFTP = p.usePSFTP ?? true
+        return p
     }
     func scanDevices() {
         let list = ((try? FileManager.default.contentsOfDirectory(atPath:"/dev")) ?? []).filter {
@@ -67,19 +79,39 @@ enum Pane: String, Identifiable {
         if draft.kind == .serial, draft.device.isEmpty, list.count == 1 { draft.device = list[0] }
     }
     func home(_ p:Profile?=nil) {
-        current=nil; second=nil
-        if let p { draft=p; section=0; cue="" }
+        filter=""
+        if let current { previous=current }
+        current=nil; second=nil; page="Session"
+        if let p {
+            draft=p; section=0; cue=""
+            savedName = p.name
+            selectedSaved = profiles.first { $0.id == p.id }?.id
+            if p.kind != .ssh && p.kind != .serial { other=p.kind }
+        }
         scanDevices()
         focusID=UUID()
     }
-    func fresh(_ kind:ConnectionKind = .ssh) {
-        var p=Profile(); p.usePlink = kind == .ssh; p.kind=kind; p.port=kind.defaultPort; home(p)
+    func fresh(_ kind:ConnectionKind? = nil) {
+        var p=defaults
+        if let kind, kind != p.kind { p.kind=kind; p.port=kind.defaultPort }
+        home(p)
+    }
+    func cancelConfiguration() {
+        let back = tabs.first(where:{$0.id==previous}) ?? tabs.last
+        fresh()
+        if let back { select(back) }
+        else { NSApp.mainWindow?.performClose(nil) }
+    }
+    func loadSaved(_ p: Profile?) {
+        if let p { home(p) }
+        else { fresh(); savedName="Default Settings" }
     }
     func changeKind(_ kind:ConnectionKind) {
         let old=draft.kind
         if old == kind { return }
-        if draft.port == old.defaultPort || !old.usesSSH || !kind.usesSSH { draft.port=kind.defaultPort }
+        if draft.port == old.defaultPort { draft.port=kind.defaultPort }
         draft.kind=kind
+        if kind != .serial && kind != .ssh { other=kind }
         section=0; cue=""; scanDevices(); focusID=UUID()
     }
     func write(_ list:[Profile]) -> Bool {
@@ -89,12 +121,27 @@ enum Pane: String, Identifiable {
     }
     func save(copy:Bool = false) {
         var p=draft
-        if copy { p.id=UUID(); p.name=p.title+" • Kopya" }
-        if p.kind != .serial && p.kind != .local && p.host.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { message="Önce bir sunucu adresi gir."; return }
-        if p.kind == .serial && p.device.isEmpty && p.name.isEmpty { message="Kablo takılı değilse bu seri bağlantıya bir ad ver."; return }
+        var name=savedName.trimmingCharacters(in:.whitespacesAndNewlines)
+        if copy { name = p.title + " • Copy" }
+        guard !name.isEmpty else { message="Enter a name in Saved Sessions, or select Default Settings."; page="Session"; return }
+        let isBase = name.caseInsensitiveCompare("Default Settings") == .orderedSame
+        if isBase {
+            name = "Default Settings"
+            p.host=""; p.device=""; p.notes=""; p.group=""; p.favorite=false
+        }
+        p.name=name; p.isDefault=isBase
         var list=profiles
-        if let i=list.firstIndex(where:{$0.id==p.id}) { list[i]=p } else { list.append(p) }
-        if write(list) { draft=p; cue="Kaydedildi" }
+        if let i=list.firstIndex(where:{ isBase ? $0.isDefault==true : $0.isDefault != true && $0.title==name }) {
+            if !isBase && p.id != list[i].id && !confirm("Overwrite “\(name)”?","Replace this saved session with the current settings.",action:"Save") {return}
+            p.id=list[i].id
+            list[i]=p
+        } else { p.id=UUID(); list.append(p) }
+        if write(list) {
+            if !isBase { draft=p }
+            selectedSaved = isBase ? nil : p.id
+            savedName=name
+            cue="Saved"
+        }
     }
     func favorite(_ p:Profile) {
         var list=profiles
@@ -124,6 +171,8 @@ enum Pane: String, Identifiable {
                 items[n].id=UUID()
                 items[n].agentForwarding=false
                 items[n].logging=false
+                items[n].isDefault=nil
+                if items[n].name.lowercased()=="default settings" { items[n].name += " (imported)" }
             }
             if write(profiles+items) {filter="";home(items[0]);cue="\(items.count) profil eklendi"}
         } catch { message=error.localizedDescription }
@@ -132,6 +181,12 @@ enum Pane: String, Identifiable {
         let a=NSAlert(); a.messageText=title; a.informativeText=text
         a.addButton(withTitle:"Vazgeç"); a.addButton(withTitle:action)
         return a.runModal() == .alertSecondButtonReturn
+    }
+    func openConfigured() {
+        if page=="Session", draft.kind != .local, draft.kind != .serial, draft.host.isEmpty,
+           let saved=profiles.first(where:{$0.id==selectedSaved && $0.title==savedName && $0.isDefault != true}) {
+            connect(saved)
+        } else { connect(draft) }
     }
     func connect(_ p: Profile) {
         if p.kind == .serial && !devices.contains(p.device) {
@@ -149,7 +204,15 @@ enum Pane: String, Identifiable {
     }
     func add(_ spec:RunSpec) {
         guard FileManager.default.isExecutableFile(atPath:spec.executable) else {message="Yardımcı program bulunamadı. \(spec.executable)";return}
-        let tab=Session(spec); tabs.append(tab); select(tab)
+        let tab=Session(spec)
+        tab.onExit = { [weak self, weak tab] code in
+            guard let policy=tab?.spec.profile?.exitPolicy, policy == .always || (policy == .clean && code == 0) else { return }
+            DispatchQueue.main.async { [weak self, weak tab] in
+                guard let self, let tab, self.tabs.contains(where:{$0.id==tab.id}) else {return}
+                self.close(tab)
+            }
+        }
+        tabs.append(tab); select(tab)
     }
     func select(_ tab: Session) {
         current=tab.id; second=nil

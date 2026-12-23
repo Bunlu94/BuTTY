@@ -1,54 +1,50 @@
 # BuTTY
 
-**0.1.0 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
+**0.2.0 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
 
-BuTTY, ağ cihazlarına SSH veya USB konsol kablosuyla bağlanmak için geliştirilmiş, Türkçe arayüzlü bağımsız bir macOS uygulamasıdır. Bir adres yazıp doğrudan bağlanabilir, sık kullandığın cihazları profillere kaydedebilir ve iki terminali yan yana izleyebilirsin.
+BuTTY, Windows’ta PuTTY kullanan ağ yöneticileri için bağımsız bir macOS terminal uygulamasıdır. Klasik **Session** ekranından SSH veya seri konsol bağlantısı açabilirsin. Ayarların büyük bölümü İngilizce, ek araçlar ve bazı uyarılar Türkçedir.
 
-Yeni SSH bağlantıları varsayılan olarak **PuTTY Plink 0.85** ile açılır. **SSH ayarları** bölümünde macOS’un OpenSSH istemcisini de seçebilirsin. Terminal görünümünü **SwiftTerm 1.99.6** sağlar. BuTTY, PuTTY projesinin resmî macOS sürümü değildir.
+## Hızlı başlangıç
 
-## İlk bağlantı
+- **SSH** için `Host Name (or IP address)` alanına adresi veya `kullanıcı@sunucu` yaz. Portu kontrol edip **Open**’a bas. Plink ile kullanıcı adını boş bırakırsan terminal sorar. İlk bağlantıda sunucu parmak izini güvenilir bir kaynaktan doğrula. Plink ve OpenSSH ayrı sunucu kayıtları kullanır.
+- **Seri konsol** için kabloyu tak. **Serial**’ı seç, `Serial line` alanında USB portunu kontrol et, `Speed` alanına cihazın hızını yaz. Tek uygun port varsa otomatik seçilir. Boş ekranla karşılaşırsan Enter’a bas.
+- **Akış denetimi** PuTTY varsayılanı olan XON/XOFF ile başlar. Akış denetimi istemeyen bir ağ cihazında sol ağaçtan **Connection → Serial** sayfasına gir. **9600 · 8N1** veya **115200 · 8N1** düğmesi 8 veri biti, paritesiz, 1 dur biti ve **Flow control → None** ayarlar.
+- **Other** listesinden Telnet, Rlogin, Raw, SFTP veya yerel terminal seçebilirsin. Telnet, Rlogin ve Raw şifreleme sağlamaz. Raw için portu elle gir.
+- **Saved Sessions** alanına ad yazıp **Save**’e bas. Listeden oturumu seçip **Load** ile düzenle. Çift tıklayarak doğrudan bağlan. **Default Settings** kaydına kaydettiğin bağlantı ayarları yeni oturumlara uygulanır. Hedef adresi ve USB portu bu kayıttan çıkarılır.
+- **Close window on exit** terminal oturumunu yönetir. `Only on clean exit` seçiliyken hatalı çıkıştan sonra mesajlar ekranda kalır. Son oturum kapanınca yapılandırma ekranına dönülür.
 
-**SSH** için `⌘N` ile yeni bir bağlantı aç. Sunucu adını, IP adresini veya `kullanıcı@sunucu` yaz. Portu ayrı alana gir ve **Bağlan**’a bas. Plink’te kullanıcı adını boş bırakırsan terminal sorar. İlk bağlantıda sunucu anahtarının parmak izini güvenilir bir kaynaktan doğrula. Plink ve OpenSSH, daha önce onaylanan sunucuları ayrı tutar.
-
-**Seri konsol** için kabloyu tak ve `⌥⌘S` tuşlarına bas. Listede USB seri portunu seç. Cihazın kılavuzuna göre **9600 · 8N1** veya **115200 · 8N1** önayarını kullan. Her ikisi de 8 veri biti, parite yok, 1 dur biti ve akış denetimi kapalı olarak ayarlanır. **Bağlan**’a bas. Ekran boşsa Enter’a basmayı dene. Karakterler bozuksa önce hızı kontrol et.
-
-**Seri**, **Telnet** ve **Raw TCP** oturumlarında önce `Ctrl+]` tuşlarına basıp bırak, ardından aşağıdaki tuşlardan birini kullan.
-
-| Tuş | İşlev |
-| --- | --- |
-| `q` | Bağlantıyı kapatır. |
-| `?` | Kısayolları gösterir. |
-| `b` | Seri veya Telnet bağlantısına Break gönderir. Cihazın çalışmasını kesintiye uğratabilir. |
-| `Ctrl+]` | Tuş birleşimini doğrudan cihaza iletir. |
-
-Telnet ve Raw TCP trafiği şifrelenmez. Yalnızca güvendiğin ağlarda kullan.
-
-## Günlük kullanım
+## Kısayollar ve ek özellikler
 
 | İşlem | Kısayol |
 | --- | --- |
-| Hızlı bağlantı ekranı | `⌘K` |
-| Profili kaydet | `⌘S` |
-| Yerel zsh terminali | `⌘T` |
-| Oturumu çoğalt / kapat | `⇧⌘D` / `⌥⌘W` |
-| Terminalde ara | `⌘F` |
-| Dosya aktarımı, SSH anahtarları, ping ve DNS | `⇧⌘U` |
-| Komut kitaplığı | `⇧⌘J` |
-| Yazı tipi, renkler ve klavye ayarları | `⌘,` |
+| Yeni bağlantı | ⌘N |
+| Bağlantı ayarları | ⌘K |
+| Seri bağlantı | ⌥⌘S |
+| Profili kaydet | ⌘S |
+| Yerel terminal | ⌘T |
+| Oturumu çoğalt veya kapat | ⇧⌘D veya ⇧⌘W |
+| Terminalde ara | ⌘F |
+| Dosya aktarımı, anahtarlar, ping ve DNS | ⇧⌘U |
+| Komut kitaplığı | ⇧⌘J |
+| Oturum kenar çubuğunu açıp kapat | ⌘0 |
 
-Kayıtlı bir profile tek tıklayarak ayarlarını aç, çift tıklayarak bağlan. İkinci açık sekmeye sağ tıklayıp **Yan yana göster**’i seçerek iki cihazın çıktısını karşılaştırabilirsin.
+Terminalde metin seçmek kopyalar, sağ tıklamak yapıştırır. **Window → Selection** sayfasından değiştirebilirsin. Türkçe klavyede Option ile özel karakter yazamıyorsan **Terminal → Keyboard** altında Option tuşunun Meta işlevini kapat. Görüntü ve klavye ayarları bu Mac’te tüm oturumlar için saklanır.
 
-- **Anahtarlar.** SSH için bir `.ppk` dosyası seçtiğinde BuTTY otomatik olarak Plink kullanır. OpenSSH, SFTP ve SCP için anahtarını **Araçlar → SSH anahtarları → PPK → OpenSSH** yoluyla dönüştür. Paket içindeki PuTTYgen ters yönde dönüşümü de destekler.
-- **Tüneller.** SSH profilinde **Tüneller → Tünel ekle** ile yerel, uzak veya dinamik SOCKS yönlendirmesi oluştur. ProxyJump ve canlı tutma aralığı için OpenSSH’yi seç.
-- **Dosyalar.** SFTP sekmesinde `ls`, `get`, `put` ve `exit` komutlarını kullan. Dosya veya klasör seçerek aktarım yapmak için **Araçlar → Dosya aktarımı** bölümünü aç. SFTP desteklemeyen cihazlarda **Eski SCP protokolü** seçeneği `scp -O` kullanır.
+**Session** menüsünde kopyalama, arama, kayıt, ekranı sıfırlama ve çıktı aktarımı bulunur. İki terminali yan yana görmek için ikinci sekmeye sağ tıklayıp **Show Side by Side**’ı seç. Seri, Telnet ve Raw bağlantılarında önce `Ctrl+]` tuşlarına basıp bırak. Ardından `q` bağlantıyı kapatır ve `?` yardım gösterir. Seri veya Telnet’te `b` Break sinyali gönderir ve cihazdaki işlemi kesebilir.
 
-## Profilleri taşıma ve kayıtlar
+## PuTTY ile uyumluluk
 
-**Kayıtlı Oturumlar → … → İçe aktar** ile BuTTY JSON arşivi, PuTTY’nin Windows kayıt defterinden dışa aktarılan `Sessions` dalı (`.reg`) veya OpenSSH `config` dosyası seç. İçe aktarma mevcut profilleri korur. Bağlanmadan önce hedefi ve SSH istemcisini kontrol et. Windows’taki COM portu yerine Mac’teki USB portunu yeniden seç.
+| İçerik | Uygulama |
+| --- | --- |
+| SSH ve Rlogin | PuTTY Plink 0.85. SSH için OpenSSH de seçilebilir. |
+| SSH anahtarları | **Connection → SSH → Auth → Credentials**. PPK dosyaları PuTTY araçlarını seçer. PuTTYgen iki yönde OpenSSH ve PPK dönüşümü yapar. |
+| Dosya aktarımı | **Other → SFTP** altında PSFTP veya OpenSSH. Dosya seçimiyle aktarım için **More → Tools** altında PSCP ya da scp. Eski SCP seçeneği PSCP’de `-scp`, OpenSSH’de `-O` kullanır. |
+| Tüneller | **Connection → SSH → Tunnels** altında yerel, uzak ve dinamik yönlendirme. Dinleme adresi 127.0.0.1. ProxyJump ve canlı tutma aralığı için OpenSSH seç. |
+| Terminal | SwiftTerm 1.99.6, PuTTY renkleri, Courier New 10 punto ve 2.000 satır geçmiş. |
+| Seri, Telnet, Raw | BuTTY’nin macOS için geliştirilmiş yardımcı programı. |
+| Profil aktarımı | **File → Import Sessions** veya **More** üzerinden BuTTY JSON, Windows PuTTY Sessions dalı (.reg) ve OpenSSH config. |
 
-Aktarım temel bağlantı ayarlarını kapsar. OpenSSH joker desenleri, `Match`, `Include` ve komut yönergeleri içe aktarılmaz. Özel anahtar dosyaları taşınmaz. İçe aktarılan profillerde günlük kaydı ve SSH agent yönlendirmesi kapalı başlar.
-
-**Günlükler** düğmesi kayıt klasörünü açar. Oturum kaydı isteğe bağlıdır ve terminale gelen çıktıyı saklar. Bu çıktı hassas bilgi içerebilir. Profil arşivleri, notlar ve komut parçaları şifrelenmez. Parola veya özel anahtar ekleme. Komut kitaplığındaki **Kopyala** düğmesi metni panoya alır, cihaza göndermez.
+İçe aktarım temel bağlantı alanlarını kapsar. Windows COM portu yerine Mac’teki USB portunu seç. OpenSSH joker desenleri, Match, Include ve komut yönergeleri aktarılmaz. Özel anahtar dosyaları taşınmaz. Oturum kaydı ve SSH agent yönlendirmesi içe aktarılan profillerde kapalı başlar. Profiller, komutlar ve günlükler şifrelenmez. Parola veya özel anahtar ekleme.
 
 ## Kaynaktan derleme
 
@@ -63,8 +59,14 @@ bash test.sh
 
 Derleme çıktısı `dist/BuTTY.app` olur. Paketi kendi Uygulamalar klasörüne kopyalayıp açabilirsin. Bu sürüm yerel olarak ad hoc imzalanır ve Apple noter onayı taşımaz. macOS güvenlik ayarlarını değiştirmeden kendi Mac’inde derle.
 
-## Kapsam ve testler
+## Kaynak ve test kapsamı
 
-Bu sürüm PuTTY’nin tüm ayarlarını kapsamaz. Testler profil doğrulamasını, içe aktarmayı ve sanal seri uçları kapsar. Yerel ağ testleri aynı Mac üzerinde çalışır. Plink denemesi SSH sürüm satırında sonlanır. Gerçek cihazla seri bağlantı, kimlik doğrulama ve dosya aktarımı ayrıca doğrulanmalıdır.
+[PuTTY 0.85 kaynak arşivinden](https://the.earth.li/~sgtatham/putty/0.85/putty-0.85.tar.gz) üretilen `PuTTYLayout.swift`, İngilizce panel başlıklarını ve Windows pencere oranlarını içerir. Aşağıdaki komut arşivin SHA-256 değerini, yapılandırma tablosunu, lisansını ve kullanılan komut seçeneklerini doğrular.
 
-SwiftTerm ve PuTTY’nin lisans metinlerine uygulamadaki **BuTTY Yardım** penceresinden ulaşabilirsin.
+```sh
+python3 Tools/putty_layout.py --fetch --check
+```
+
+Uyarlama `config.c`, `windows/dialog.c`, `windows/putty-common.rc2`, `conf.h`, `settings.c` ve ilgili komut satırı tanımlarını temel alır. Dört PuTTY aracı doğrulanmış Homebrew paketinden alınır. [PuTTY lisansı](Licenses/PuTTY.txt) ve SwiftTerm lisansı uygulama içindeki **Help** ekranında da bulunur.
+
+BuTTY bağımsız bir uyarlamadır. PuTTY’nin tüm gelişmiş SSH ayarlarını, X11, SUPDUP ve Pageant arayüzlerini içermez. Testler profil doğrulaması, komut seçenekleri, sanal seri port, yerel Telnet ve Raw TCP ile Plink, PSCP ve PSFTP üzerinden SSH sürüm satırı alışverişini kapsar. PuTTYgen geçici bir test anahtarını PPK ve OpenSSH biçimleri arasında dönüştürür ve parmak izinin aynı kaldığını kontrol eder. Gerçek cihazla giriş, fiziksel seri kablo ve dosya aktarımı ayrıca doğrulanmalıdır.

@@ -2,22 +2,25 @@ import Foundation
 import Darwin
 
 enum ConnectionKind: String, Codable, CaseIterable, Identifiable {
-    case ssh, serial, telnet, raw, sftp, local
+    case ssh, serial, telnet, rlogin, raw, sftp, local
     var id: String { rawValue }
     var label: String {
         switch self {
         case .ssh: return "SSH"
-        case .serial: return "Seri"
+        case .serial: return "Serial"
         case .telnet: return "Telnet"
+        case .rlogin: return "Rlogin"
         case .raw: return "Raw TCP"
         case .sftp: return "SFTP"
-        case .local: return "Yerel"
+        case .local: return "Local"
         }
     }
     var defaultPort: Int {
         switch self {
         case .ssh, .sftp: return 22
-        case .telnet, .raw: return 23
+        case .telnet: return 23
+        case .raw: return 0
+        case .rlogin: return 513
         case .serial, .local: return 0
         }
     }
@@ -29,6 +32,10 @@ struct Forward: Codable, Hashable, Identifiable {
     var listen = 8080
     var target = "localhost"
     var targetPort = 80
+}
+
+enum CloseOnExit: String, CaseIterable {
+    case always, never, clean
 }
 
 private struct ProfileError: LocalizedError {
@@ -134,15 +141,27 @@ struct Profile: Identifiable, Codable, Hashable {
     var bits = 8
     var parity = "none"
     var stops = 1
-    var flow = "none"
+    var flow = "xonxoff"
     var logging = false
     var notes = ""
     var favorite = false
-    // Optional so version 1 archives created before the Plink backend still load.
+    // Optional additions keep existing version 1 archives readable.
+    var usePSFTP: Bool? = nil
     var usePlink: Bool? = nil
+    var closeOnExit: String? = nil
+    var isDefault: Bool? = nil
+    var noPTY: Bool? = nil
+    var noShell: Bool? = nil
+    var useAgent: Bool? = nil
+
+    var exitPolicy: CloseOnExit {
+        closeOnExit.flatMap(CloseOnExit.init(rawValue:)) ?? .clean
+    }
 
     var usesPlink: Bool {
-        kind == .ssh && (usePlink == true || Endpoint.trimmed(identity).lowercased().hasSuffix(".ppk"))
+        let ppk = Endpoint.trimmed(identity).lowercased().hasSuffix(".ppk")
+        if kind == .sftp { return usePSFTP == true || ppk }
+        return kind == .ssh && (usePlink == true || ppk)
     }
 
     var title: String {
@@ -150,7 +169,7 @@ struct Profile: Identifiable, Codable, Hashable {
         if !custom.isEmpty { return custom }
         switch kind {
         case .serial: return device.isEmpty ? kind.label : (device as NSString).lastPathComponent
-        case .local: return "Yerel terminal"
+        case .local: return "Local Terminal"
         default: return Endpoint.trimmed(host).isEmpty ? kind.label : Endpoint.trimmed(host)
         }
     }
@@ -176,6 +195,14 @@ struct Profile: Identifiable, Codable, Hashable {
         case .telnet, .raw:
             try Endpoint.checkPort(port)
             return (helper, [kind.rawValue, try Endpoint.host(host), String(port)])
+        case .rlogin:
+            try Endpoint.checkPort(port)
+            let target = try Endpoint.login(host, user: user)
+            var args = ["-rlogin", "-P", String(port)]
+            if !target.user.isEmpty { args += ["-l", target.user] }
+            args.append(target.host)
+            let executable = URL(fileURLWithPath: helper).deletingLastPathComponent().appendingPathComponent("plink").path
+            return (executable, args)
         case .ssh, .sftp:
             return try sshLaunch(helper: helper)
         }
@@ -187,17 +214,26 @@ struct Profile: Identifiable, Codable, Hashable {
         guard ["auto", "4", "6"].contains(ipv) else { throw ProfileError("Geçersiz IP ailesi.") }
         let plink = usesPlink
         let fileTransfer = kind == .sftp
+        let tunnelOnly = !fileTransfer && noShell == true
+        guard !tunnelOnly || !forwards.isEmpty else {
+            throw ProfileError("Kabuk açmadan bağlanmak için en az bir tünel ekle.")
+        }
+        let sessionMode = tunnelOnly ? "-N" : (noPTY == true ? "-T" : "-t")
+        let forwardAgent = agentForwarding && useAgent != false
         var args: [String]
         if plink {
             guard Endpoint.trimmed(jump).isEmpty else {
                 throw ProfileError("Plink, ProxyJump kullanamaz. Ara sunucu için OpenSSH seç ve varsa .ppk anahtarını OpenSSH biçimine dönüştür.")
             }
-            args = ["-ssh", "-2", "-t", "-P", String(port), agentForwarding ? "-A" : "-a"]
+            args = fileTransfer ? ["-2", "-P", String(port)] : ["-ssh", "-2", sessionMode, "-P", String(port), forwardAgent ? "-A" : "-a"]
+            if useAgent == false { args.append("-noagent") }
             if !target.user.isEmpty { args += ["-l", target.user] }
         } else {
             guard (0...86400).contains(keepAlive) else { throw ProfileError("Canlı tutma aralığı 0–86400 saniye olmalı.") }
             args = [fileTransfer ? "-P" : "-p", String(port), "-o", "ServerAliveInterval=\(keepAlive)"]
-            if agentForwarding { args.append("-A") }
+            if !fileTransfer { args.append(sessionMode) }
+            if useAgent == false { args += ["-o", "IdentityAgent=none"] }
+            if forwardAgent { args.append("-A") }
             else { args += ["-o", "ForwardAgent=no"] }
         }
         if ipv != "auto" { args.append("-" + ipv) }
@@ -211,9 +247,6 @@ struct Profile: Identifiable, Codable, Hashable {
             let path = (key as NSString).expandingTildeInPath
             if plink && !path.lowercased().hasSuffix(".ppk") {
                 throw ProfileError("Plink için bir PuTTY .ppk anahtarı seç. OpenSSH anahtarı kullanmak için OpenSSH seç.")
-            }
-            if fileTransfer && path.lowercased().hasSuffix(".ppk") {
-                throw ProfileError("SFTP için PuTTY .ppk anahtarını önce OpenSSH biçimine dönüştür.")
             }
             let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
             guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
@@ -244,7 +277,7 @@ struct Profile: Identifiable, Codable, Hashable {
             }
         }
         if plink {
-            let executable = URL(fileURLWithPath: helper).deletingLastPathComponent().appendingPathComponent("plink").path
+            let executable = URL(fileURLWithPath: helper).deletingLastPathComponent().appendingPathComponent(fileTransfer ? "psftp" : "plink").path
             // Endpoint.host rejects option prefixes. Leave stdin interactive for login and trust prompts.
             args.append(target.host)
             return (executable, args)

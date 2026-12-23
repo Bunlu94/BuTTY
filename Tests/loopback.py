@@ -2,7 +2,7 @@
 """BuTTY's production helpers over real loopback TCP and a fresh local PTY.
 
 Usage: python3 Tests/loopback.py /path/to/butty-console [path/to/plink]
-The optional Plink test uses the console's sibling plink by default. It stops
+Tests for Plink, PSCP and PSFTP use fresh temporary home directories and stop
 at the SSH version lines; no key exchange or login is attempted by the peer.
 """
 import contextlib
@@ -121,11 +121,18 @@ def console_test(exe, mode):
     print(f"PASS {mode} TCP over loopback, PTY and clean shutdown", flush=True)
 
 
-def plink_test(exe):
+def ssh_test(exe, mode):
     with tempfile.TemporaryDirectory(prefix="butty-plink-") as home, listener() as (server, port):
         env = {"HOME": home, "PUTTYDIR": home, "XDG_CONFIG_HOME": home, "TMPDIR": home,
                "PATH": "/usr/bin:/bin", "LC_ALL": "C"}
-        args = [str(exe), "-batch", "-noagent", "-ssh", "-P", port, HOST]
+        args = [str(exe), "-batch", "-noagent"]
+        if mode == 'plink':
+            args += ["-ssh", "-2", "-t", "-P", port, "-a", HOST]
+        elif mode == 'psftp':
+            args += ["-2", "-P", port, "-l", "test", HOST]
+        else:
+            args += ["-ssh", "-2", "-P", port, "-"+mode,
+                     "test@"+HOST+":/fixture.txt", os.path.join(home, "out.txt")]
         with child(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, env=env) as proc:
             conn, addr = server.accept()
@@ -143,9 +150,24 @@ def plink_test(exe):
                         break
                     banner += c
                 check(banner.startswith(b"SSH-2.0-") and banner.endswith(b"\n"),
-                      "missing Plink SSH identification line")
-            check(proc.wait(timeout=TIMEOUT) > 0, "Plink should report the deliberate early close")
-    print("PASS Plink SSH version exchange only, intentional disconnect before authentication", flush=True)
+                      mode+": missing SSH identification line")
+            check(proc.wait(timeout=TIMEOUT) > 0, mode+" should report the deliberate early close")
+    print(f"PASS {exe.name} ({mode}) SSH version exchange, intentional disconnect before authentication", flush=True)
+
+
+def conversion_test(tool):
+    with tempfile.TemporaryDirectory(prefix="butty-convert-") as folder:
+        env = {"HOME": folder, "PUTTYDIR": folder, "PATH": "/usr/bin:/bin", "LC_ALL": "C"}
+        def run(*args):
+            return subprocess.run([str(tool), *args], env=env, cwd=folder, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=15).stdout
+        # Synthetic unregistered fixture. No account, ssh-agent or user file is involved.
+        run("-t","ed25519","-q","-C","BuTTY test","--new-passphrase","/dev/null","-o","test.ppk")
+        run("test.ppk","-O","private-openssh-new","-o","converted")
+        run("converted","-O","private","-o","restored.ppk")
+        prints=[run(name,"-l","-E","sha256").split()[2] for name in ("test.ppk","converted","restored.ppk")]
+        check(len(set(prints))==1 and prints[0].startswith(b"SHA256:"),"key conversion mismatch")
+    print("PASS PuTTYgen synthetic PPK/OpenSSH/PPK round trip",flush=True)
 
 
 if __name__ == "__main__":
@@ -156,6 +178,10 @@ if __name__ == "__main__":
     for protocol in ("raw", "telnet"):
         console_test(helper, protocol)
     if plink.is_file():
-        plink_test(plink)
+        ssh_test(plink,"plink")
+        for mode in ("scp","sftp"):
+            ssh_test(plink.with_name("pscp"), mode)
+        ssh_test(plink.with_name("psftp"),"psftp")
+        conversion_test(plink.with_name("puttygen"))
     else:
         print("SKIP Plink: no sibling executable (supply the second argument to require it)")

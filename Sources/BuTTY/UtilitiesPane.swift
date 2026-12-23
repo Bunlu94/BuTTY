@@ -21,6 +21,7 @@ struct UtilitiesPane: View {
     @BuTTYUtilityState private var localPath = ""
     @BuTTYUtilityState private var remotePath = "/tmp/"
     @BuTTYUtilityState private var legacy = false
+    @BuTTYUtilityState private var preferPSCP = false
     @BuTTYUtilityState private var recursive = false
     @BuTTYUtilityState private var showAdvanced = false
     @BuTTYUtilityState private var keyType = "ed25519"
@@ -93,6 +94,14 @@ struct UtilitiesPane: View {
                     Text("Cihaz → Mac").tag(false)
                 }.pickerStyle(.segmented)
                     .onChange(of: uploading) { _, _ in localPath = ""; recursive = false; error = nil }
+                Picker("Aktarım istemcisi", selection: Binding(get: { usesPSCP }, set: { preferPSCP = $0 })) {
+                    Text("OpenSSH (scp)").tag(false)
+                    Text("PuTTY (PSCP)").tag(true)
+                }.pickerStyle(.segmented)
+                if hasPPKIdentity {
+                    Text("PPK anahtarı için PuTTY PSCP otomatik seçilir.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 HStack(spacing: 12) {
                     labeledField("Cihaz / IP", placeholder: "192.168.1.1", text: $host)
                     labeledField("Kullanıcı", placeholder: "admin", text: $user)
@@ -108,7 +117,7 @@ struct UtilitiesPane: View {
                     Toggle("Klasörü içeriğiyle aktar", isOn: $recursive)
                     Spacer()
                     Toggle("Eski SCP protokolü", isOn: $legacy)
-                        .help("SFTP desteklemeyen ağ cihazları için scp -O kullanır.")
+                        .help("SFTP desteklemeyen ağ cihazları için SCP protokolünü kullanır.")
                 }.font(.callout)
                 DisclosureGroup("Anahtar ve atlama sunucusu", isExpanded: $showAdvanced) {
                     VStack(spacing: 10) {
@@ -116,7 +125,11 @@ struct UtilitiesPane: View {
                             labeledField("Özel anahtar (isteğe bağlı)", placeholder: "Varsayılan SSH anahtarı / agent", text: $identity)
                             Button("Seç…") { chooseExistingFile { identity = $0 } }
                         }
-                        labeledField("Atlama sunucusu (isteğe bağlı)", placeholder: "kullanıcı@sunucu:22", text: $jump)
+                        labeledField("Atlama sunucusu · OpenSSH (isteğe bağlı)", placeholder: "kullanıcı@sunucu:22", text: $jump)
+                        if usesPSCP && !jump.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text("ProxyJump için OpenSSH seçin veya atlama sunucusunu temizleyin.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }.padding(.top, 8)
                 }.font(.callout)
             }
@@ -133,7 +146,7 @@ struct UtilitiesPane: View {
 
     private var keysPage: some View {
         VStack(alignment: .leading, spacing: 14) {
-            BuTTYUtilityCard(title: "Yeni SSH anahtarı", icon: "key.fill") {
+            BuTTYUtilityCard(title: "Yeni OpenSSH anahtarı", icon: "key.fill") {
                 HStack {
                     Picker("Anahtar türü", selection: $keyType) {
                         Text("Ed25519 · önerilen").tag("ed25519")
@@ -165,6 +178,8 @@ struct UtilitiesPane: View {
             BuTTYUtilityCard(title: "PuTTY anahtarlarını dönüştür", icon: "arrow.triangle.2.circlepath") {
                 Text("Kaynak anahtarı ve yeni dosyanın yerini seçin. Anahtar parolası gerekiyorsa terminalde sorulur.")
                     .font(.caption).foregroundStyle(.secondary)
+                Text("Dönüştürme mevcut anahtar parolasını korur; parolasız anahtar parolasız kalır.")
+                    .font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     Button("PPK → OpenSSH…") { convertKey(toOpenSSH: true) }
                     Button("OpenSSH → PPK…") { convertKey(toOpenSSH: false) }
@@ -181,6 +196,16 @@ struct UtilitiesPane: View {
     private var bundledPuttygen: String {
         Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/puttygen").path
     }
+
+    private var bundledPSCP: String {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/pscp").path
+    }
+
+    private var hasPPKIdentity: Bool {
+        identity.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasSuffix(".ppk")
+    }
+
+    private var usesPSCP: Bool { preferPSCP || hasPPKIdentity }
 
     private var hasBundledPuttygen: Bool {
         FileManager.default.isExecutableFile(atPath: bundledPuttygen)
@@ -280,8 +305,19 @@ struct UtilitiesPane: View {
     }
 
     private func transfer() {
-        let h = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        let u = user.trimmingCharacters(in: .whitespacesAndNewlines)
+        let login = host.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "@")
+        guard (1...2).contains(login.count), let addressInput = login.last else {
+            error = "Hedefi sunucu veya kullanıcı@sunucu biçiminde girin."; return
+        }
+        var h = addressInput
+        if h.hasPrefix("["), h.hasSuffix("]") { h = String(h.dropFirst().dropLast()) }
+        var u = user.trimmingCharacters(in: .whitespacesAndNewlines)
+        if login.count == 2 {
+            guard !login[0].isEmpty, u.isEmpty || u == login[0] else {
+                error = "İki farklı kullanıcı adı girdiniz. Birini kaldırın."; return
+            }
+            u = login[0]
+        }
         guard validHost(h) else { error = "Geçerli bir cihaz adı veya IP adresi girin."; return }
         guard u.isEmpty || matches(u, "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$") else {
             error = "Kullanıcı adında yalnızca harf, sayı, alt çizgi, nokta ve tire kullanın."; return
@@ -297,18 +333,43 @@ struct UtilitiesPane: View {
         guard !uploading || !isDirectory.boolValue || recursive else { error = "Klasör göndermek için içerikle aktar seçeneğini açın."; return }
         let j = jump.trimmingCharacters(in: .whitespacesAndNewlines)
         guard j.isEmpty || validJump(j) else { error = "Atlama sunucusunu kullanıcı@sunucu:port biçiminde girin."; return }
-        var args = ["-P", String(p), "-o", "StrictHostKeyChecking=ask", "-o", "PermitLocalCommand=no"]
-        if legacy { args.append("-O") }
+        let pscp = usesPSCP
+        if pscp {
+            guard FileManager.default.isExecutableFile(atPath: bundledPSCP) else {
+                error = "Uygulama paketinde PSCP bulunamadı. OpenSSH için PPK anahtarını önce dönüştürün."; return
+            }
+            guard j.isEmpty else {
+                error = "PSCP, ProxyJump kullanamaz. OpenSSH seçin veya atlama sunucusunu temizleyin."; return
+            }
+            // PSCP performs its own local wildcard expansion; keep a picked path literal.
+            guard !uploading || local.rangeOfCharacter(from: CharacterSet(charactersIn: "*?[]")) == nil else {
+                error = "PSCP ile gönderilecek yerel yolda *, ?, [ veya ] bulunmamalı. Bu dosya için OpenSSH seçin."; return
+            }
+        }
+        var args = pscp
+            ? ["-ssh", "-2", "-P", String(p), legacy ? "-scp" : "-sftp"]
+            : ["-P", String(p), "-o", "StrictHostKeyChecking=ask", "-o", "PermitLocalCommand=no"]
+        if !pscp && legacy { args.append("-O") }
         if recursive { args.append("-r") }
-        if !identity.isEmpty {
-            guard let key = existingPath(identity, fileOnly: true) else { error = "Özel anahtar dosyası bulunamadı."; return }
+        let keyInput = identity.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !keyInput.isEmpty {
+            guard let key = existingPath(keyInput, fileOnly: true) else { error = "Özel anahtar dosyası bulunamadı."; return }
+            guard !pscp || hasPPKIdentity else {
+                error = "PSCP için PuTTY .ppk anahtarı seçin. Mevcut OpenSSH anahtarı için OpenSSH istemcisini kullanın."; return
+            }
             args += ["-i", key]
         }
         if !j.isEmpty { args += ["-J", j] }
         let address = h.contains(":") ? "[\(h)]" : h
         let remote = (u.isEmpty ? "" : u + "@") + address + ":" + remotePath
-        args += ["--"] + (uploading ? [local, remote] : [remote, local])
-        launch("SCP · " + h, "/usr/bin/scp", args)
+        // PuTTY 0.85 pscp.c advances arglistpos a second time on "--", dropping
+        // the first operand. Both operands here must be non-option, literal paths.
+        guard local.hasPrefix("/"), !remote.hasPrefix("-") else {
+            error = "Dosya yolunu ve sunucu adını kontrol edin."; return
+        }
+        if !pscp { args.append("--") }
+        args += uploading ? [local, remote] : [remote, local]
+        launch((pscp ? "PSCP · " : "SCP · ") + h, pscp ? bundledPSCP : "/usr/bin/scp", args)
     }
 
     private func createKey() {
@@ -323,12 +384,22 @@ struct UtilitiesPane: View {
 
     private func addKey() {
         guard let path = existingPath(existingKeyPath, fileOnly: true) else { error = "Agent'a eklemek için özel anahtar dosyasını seçin."; return }
+        guard !path.lowercased().hasSuffix(".ppk") else {
+            error = "PPK anahtarını önce OpenSSH biçimine dönüştürün; ardından SSH agent'a ekleyin."; return
+        }
         launch("SSH agent · anahtar ekle", "/usr/bin/ssh-add", [path])
     }
 
     private func fingerprint() {
         guard let path = existingPath(existingKeyPath, fileOnly: true) else { error = "Parmak izi için anahtar dosyasını seçin."; return }
-        launch("SSH anahtar parmak izi", "/usr/bin/ssh-keygen", ["-l", "-f", path])
+        if hasBundledPuttygen {
+            // Upstream cmdgen.c accepts both PPK and OpenSSH input for -l.
+            launch("SSH anahtar parmak izi", bundledPuttygen, [path, "-l", "-E", "sha256"])
+        } else if path.lowercased().hasSuffix(".ppk") {
+            error = "PPK parmak izini göstermek için uygulama paketinde PuTTYgen bulunmalı."
+        } else {
+            launch("SSH anahtar parmak izi", "/usr/bin/ssh-keygen", ["-l", "-E", "sha256", "-f", path])
+        }
     }
 
     private func convertKey(toOpenSSH: Bool) {

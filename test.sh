@@ -13,4 +13,9 @@ compile=(/usr/bin/swiftc -swift-version 5 -module-cache-path .build/cache Source
 .build/MigrationTests
 python3 Tests/console_test.py
 python3 Tests/loopback.py "$bin/butty-console" "$bin/plink"
-"$bin/puttygen" -V
+for applet in plink puttygen pscp psftp; do
+    "$bin/$applet" -V | head -1
+done
+if [[ -f Vendor/putty-0.85.tar.gz ]]; then
+    python3 Tools/putty_layout.py --check
+fi

@@ -94,17 +94,17 @@ struct SessionTab:View {
         HStack(spacing:7) {
             Circle().fill(tab.ended ? Color.secondary : Color.teal).frame(width:7,height:7)
             Text(tab.spec.title).lineLimit(1).truncationMode(.middle).frame(maxWidth:154)
-            Button {w.close(tab)} label:{Image(systemName:"xmark").font(.system(size:10,weight:.semibold)).padding(3)}.buttonStyle(.plain).help("Sekmeyi kapat")
+            Button {w.close(tab)} label:{Image(systemName:"xmark").font(.system(size:10,weight:.semibold)).padding(3)}.buttonStyle(.plain).help("Close Session")
         }.padding(.horizontal,10).padding(.vertical,7)
             .background(w.current==tab.id || w.second==tab.id ? Color.primary.opacity(0.11) : Color.clear, in:RoundedRectangle(cornerRadius:7))
             .contentShape(Rectangle()).onTapGesture {w.select(tab)}
             .contextMenu {
                 if let p=tab.spec.profile {
-                    Button("Oturumu çoğalt") {w.connect(p)}
-                    Button("Bağlantıyı düzenle") {w.home(p)}
+                    Button("Duplicate Session") {w.connect(p)}
+                    Button("Change Settings…") {w.home(p)}
                 }
-                if w.current != nil && w.current != tab.id {Button("Yan yana göster"){w.second=tab.id}}
-                Button("Sekmeyi kapat"){w.close(tab)}
+                if w.current != nil && w.current != tab.id {Button("Show Side by Side"){w.second=tab.id}}
+                Button("Close Session"){w.close(tab)}
             }
     }
 }
@@ -113,6 +113,7 @@ struct SessionPanel:View {
     @ObservedObject var w:Workspace
     var body:some View {
         VStack(spacing:0) {
+            if w.tabs.count>1 || w.sidebar || session.ended {
             HStack(spacing:12) {
                 Text(session.spec.profile?.kind.label ?? "Araç").font(.caption.weight(.bold)).foregroundStyle(.secondary)
                 Text(session.spec.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
@@ -120,23 +121,25 @@ struct SessionPanel:View {
                 if let p=session.spec.profile, p.kind == .serial || p.kind == .telnet {
                     Button("Break") {if w.confirm("Break sinyali gönderilsin mi?","Cihazın çalışması kesintiye uğrayabilir.",action:"Gönder"){session.view.send([29,98])}}.disabled(session.ended)
                 }
-                Button {session.search()} label:{Image(systemName:"magnifyingglass")}.help("Terminalde bul")
-                Button {session.record()} label:{Image(systemName:session.capture == nil ? "record.circle":"stop.circle.fill").foregroundStyle(session.capture == nil ? Color.secondary:Color.red)}.disabled(session.ended).help(session.capture == nil ? "Çıktıyı kaydet":"Kaydı durdur")
+                Button {session.search()} label:{Image(systemName:"magnifyingglass")}.help("Find")
+                Button {session.record()} label:{Image(systemName:session.capture == nil ? "record.circle":"stop.circle.fill").foregroundStyle(session.capture == nil ? Color.secondary:Color.red)}.disabled(session.ended).help(session.capture == nil ? "Start Logging":"Stop Logging")
                 Menu {
                     if let profile=session.spec.profile {
-                        Button(session.ended ? "Yeniden bağlan":"Yeni sekmede çoğalt") {w.connect(profile)}
-                        Button("Profili düzenle"){w.home(profile)}
+                        Button(session.ended ? "Restart Session":"Duplicate Session") {w.connect(profile)}
+                        Button("Change Settings…"){w.home(profile)}
                     }
-                    Button("Ekran ve geçmişi dışa aktar…"){session.exportText()}
-                    Button("Kaydırma geçmişini temizle"){session.view.clearScrollback()}
-                    Button("Terminali sıfırla"){session.view.resetToInitialState()}
+                    Button("Export Terminal Output…"){session.exportText()}
+                    Button("Clear Scrollback"){session.view.clearScrollback()}
+                    Button("Reset Terminal"){session.view.resetToInitialState()}
                     Button("Komut kitaplığı"){w.sheet = .snippets}
                     if let log=session.capture {Button("Kaydı Finder’da göster"){NSWorkspace.shared.activateFileViewerSelecting([log.path])}}
                     Divider()
                     Button("Kapat"){w.close(session)}
                 } label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             }.buttonStyle(.plain).padding(.horizontal,12).frame(height:36)
+            }
             TerminalSurface(session:session).id(session.id).padding(.leading,6).padding(.vertical,5).background(Color(nsColor:session.view.nativeBackgroundColor))
+            if w.tabs.count>1 || w.sidebar || session.ended || session.capture != nil {
             HStack(spacing:8){
                 Circle().fill(session.ended ? Color.secondary : Color.teal).frame(width:7,height:7)
                 Text(session.status)
@@ -144,10 +147,11 @@ struct SessionPanel:View {
                 if session.capture != nil {Label("Kayıt",systemImage:"record.circle").foregroundStyle(.red)}
                 Spacer()
                 if session.ended, let p=session.spec.profile {
-                    Button("Yeniden bağlan"){w.connect(p)}
+                    Button("Restart Session"){w.connect(p)}
                 }
                 Text(session.dimensions).monospacedDigit()
             }.font(.caption).foregroundStyle(.secondary).padding(.horizontal,11).frame(height:30)
+            }
         }.frame(minWidth:300)
             .alert("Oturum", isPresented: Binding(get:{session.problem != nil},set:{if !$0 {session.problem=nil}})){Button("Tamam") {session.problem=nil}} message:{Text(session.problem ?? "")}
     }
@@ -181,20 +185,23 @@ struct MainWindow:View {
         }.buttonStyle(.plain).padding(.horizontal,15).frame(height:44).background(.bar)
     }
     var body:some View {
-        HStack(spacing:0) {
-            if w.sidebar { ProfileSidebar(w:w) }
-            VStack(spacing:0){
-                bar
-                Divider()
-                if let t=w.active {
-                    HSplitView {
-                        SessionPanel(session:t,w:w).id(t.id)
-                        if let right=w.aux {SessionPanel(session:right,w:w).id(right.id)}
+        Group {
+            if let t=w.active {
+                HStack(spacing:0) {
+                    if w.sidebar { ProfileSidebar(w:w) }
+                    VStack(spacing:0) {
+                        if w.tabs.count>1 || w.sidebar {bar; Divider()}
+                        HSplitView {
+                            SessionPanel(session:t,w:w).id(t.id)
+                            if let right=w.aux {SessionPanel(session:right,w:w).id(right.id)}
+                        }
                     }
-                } else {ConnectionForm(w:w)}
-            }.frame(maxWidth:.infinity,maxHeight:.infinity)
+                }.frame(minWidth:430,minHeight:260)
+            } else {
+                ClassicConfiguration(w:w)
+            }
         }
-        .frame(minWidth:915,minHeight:615)
+        .background(ConfigurationWindow(terminal:w.active != nil, preferred:w.tabs.count==1 && !w.sidebar ? w.active?.initialSize : nil, title:w.active.map{$0.spec.title+" - BuTTY"} ?? "BuTTY Configuration"))
         .sheet(item:$w.sheet){ pane in
             if pane == .tools {
                 UtilitiesPane(profile:w.toolsProfile,run:w.run).frame(width:650,height:535)

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Optional, pinned native PuTTY helpers for BuTTY. No Homebrew installation needed.
 # Usage: bash Tools/putty.sh
-# Output: .build/putty/{plink,puttygen,LICENCE}
+# Output: .build/putty/{plink,puttygen,pscp,psftp,LICENCE}
 # Only version queries (-V) are run; no keys or network sessions are opened.
 set -euo pipefail
 umask 022
@@ -80,7 +80,7 @@ ACTUAL_SHA256="$(/usr/bin/shasum -a 256 "$WORK/bottle.tar.gz" | /usr/bin/awk '{p
 info 'Extracting only plink, puttygen and the redistribution licence…'
 /usr/bin/tar -tzf "$WORK/bottle.tar.gz" > "$WORK/members.txt"
 readonly PREFIX="putty/${VERSION}"
-for binary in plink puttygen; do
+for binary in plink puttygen pscp psftp; do
     member="${PREFIX}/bin/${binary}"
     /usr/bin/grep -Fxq -- "$member" "$WORK/members.txt" || fail "Expected archive member is missing: ${member}"
     /usr/bin/tar -xOzf "$WORK/bottle.tar.gz" "$member" > "$WORK/output/$binary"
@@ -102,7 +102,7 @@ done
 chmod 644 "$WORK/output/LICENCE"
 
 info 'Checking architecture and runtime library dependencies before execution…'
-for binary in plink puttygen; do
+for binary in plink puttygen pscp psftp; do
     path="$WORK/output/$binary"
     [[ "$(/usr/bin/lipo -archs "$path")" == arm64 ]] || fail "${binary} is not a thin native arm64 executable."
     /usr/bin/otool -L "$path" > "$WORK/${binary}.libraries"
@@ -124,7 +124,7 @@ PY
 done
 
 info 'Checking version output (-V only)…'
-for binary in plink puttygen; do
+for binary in plink puttygen pscp psftp; do
     "$WORK/output/$binary" -V > "$WORK/${binary}.version" 2>&1 || fail "${binary} -V failed."
     /usr/bin/grep -Fq "${binary}: Release ${VERSION}" "$WORK/${binary}.version" || fail "Unexpected ${binary} version output."
     /bin/cat "$WORK/${binary}.version"
@@ -139,5 +139,5 @@ if ! mv -- "$WORK/output" "$DESTINATION"; then
     if [[ -d "$WORK/previous" ]]; then mv -- "$WORK/previous" "$DESTINATION"; fi
     fail 'Could not publish the validated tools.'
 fi
-info "Ready: ${DESTINATION}/{plink,puttygen,LICENCE}"
+info "Ready: ${DESTINATION}/{plink,puttygen,pscp,psftp,LICENCE}"
 info 'Include LICENCE with these helpers when redistributing BuTTY.'

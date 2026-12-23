@@ -30,7 +30,7 @@ enum Migration {
         let profiles = isRegistry ? try putty(text) : try openSSH(text)
         guard !profiles.isEmpty else {
             throw Problem(isRegistry
-                ? "PuTTY Sessions altında aktarılabilecek SSH, Telnet, Raw veya seri oturum bulunamadı."
+                ? "PuTTY Sessions altında aktarılabilecek SSH, Telnet, Rlogin, Raw veya seri oturum bulunamadı."
                 : "Açıkça adlandırılmış geçerli bir OpenSSH Host kaydı bulunamadı.")
         }
         return profiles
@@ -101,6 +101,7 @@ enum Migration {
         switch fields["protocol"]?.lowercased() ?? "ssh" {
         case "ssh": p.kind = .ssh
         case "telnet": p.kind = .telnet
+        case "rlogin": p.kind = .rlogin
         case "raw": p.kind = .raw
         case "serial":
             p.kind = .serial
@@ -125,8 +126,10 @@ enum Migration {
         }
         p.host = fields["hostname"] ?? ""
         p.port = number("portnumber", p.kind.defaultPort)
-        if p.kind == .ssh {
+        if p.kind == .ssh || p.kind == .rlogin {
             p.user = fields["username"] ?? ""
+        }
+        if p.kind == .ssh {
             p.compression = fields["compression"] == "1"
             let minutes = number("pinginterval", 0)
             let seconds = number("pingintervalsecs", 0)

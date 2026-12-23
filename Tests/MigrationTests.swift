@@ -49,8 +49,12 @@ enum MigrationTests {
         [HKCU\Software\SimonTatham\PuTTY\Sessions\Invalid]
         "Protocol"="ssh"
         "HostName"="-oProxyCommand=bad"
-        [HKCU\Software\SimonTatham\PuTTY\Sessions\Unsupported]
+        [HKCU\Software\SimonTatham\PuTTY\Sessions\Legacy]
         "Protocol"="rlogin"
+        "HostName"="legacy.example"
+        "UserName"="operator"
+        [HKCU\Software\SimonTatham\PuTTY\Sessions\Unsupported]
+        "Protocol"="unsupported"
         "HostName"="skip.example"
         [HKCU\Software\SimonTatham\PuTTY\Sessions\Broken]
         "Protocol"="ssh"
@@ -60,7 +64,8 @@ enum MigrationTests {
         for bytes in [Data([0xff, 0xfe]) + reg.data(using: .utf16LittleEndian)!, Data(reg.utf8)] {
             try bytes.write(to: regURL)
             let ps = try Migration.read(regURL)
-            precondition(ps.map(\.kind) == [.ssh, .serial, .telnet, .raw])
+            precondition(ps.map(\.kind) == [.ssh, .serial, .telnet, .raw, .rlogin])
+            precondition(ps[4].host == "legacy.example" && ps[4].user == "operator" && ps[4].port == 513)
             precondition(ps[0].title == "İstanbul Edge" && ps[0].user == "operator" && ps[0].port == 2222)
             precondition(ps[0].keepAlive == 65 && ps[0].compression && !ps[0].agentForwarding)
             precondition(ps[1].device.isEmpty && ps[1].baud == 115200 && ps[1].notes.contains("COM4"))

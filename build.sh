@@ -6,7 +6,7 @@ mkdir -p .build dist
 if [[ ! -f .build/libSwiftTerm.a || ! -f .build/SwiftTerm.swiftmodule || Tools/SwiftTerm.patch -nt .build/libSwiftTerm.a || Tools/build-term.sh -nt .build/libSwiftTerm.a ]]; then
   /bin/bash Tools/build-term.sh
 fi
-if [[ ! -f .build/putty/LICENCE || ! -x .build/putty/plink || ! -x .build/putty/puttygen ]]; then
+if [[ ! -f .build/putty/LICENCE || ! -x .build/putty/plink || ! -x .build/putty/puttygen || ! -x .build/putty/pscp || ! -x .build/putty/psftp ]]; then
   /bin/bash Tools/putty.sh
 fi
 stage=$(/usr/bin/mktemp -d "$PWD/.build/app.XXXXXXXX")
@@ -16,7 +16,7 @@ bin="$app/Contents/MacOS"
 res="$app/Contents/Resources"
 mkdir -p "$bin" "$res"
 /usr/bin/clang -target arm64-apple-macos14 -O2 -Wall -Wextra -Werror Tools/console.c -o "$bin/butty-console"
-/bin/cp .build/putty/plink .build/putty/puttygen "$bin/"
+/bin/cp .build/putty/plink .build/putty/puttygen .build/putty/pscp .build/putty/psftp "$bin/"
 /bin/cp .build/putty/LICENCE "$res/PuTTY-LICENSE.txt"
 /bin/cp Vendor/SwiftTerm-1.99.6/LICENSE "$res/SwiftTerm-LICENSE.txt"
 if [[ ! -f .build/BuTTY.icns || Tools/icon.swift -nt .build/BuTTY.icns ]]; then
@@ -33,8 +33,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>app.butty.mac</string>
 <key>CFBundleIconFile</key><string>BuTTY.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>CFBundleDevelopmentRegion</key><string>tr</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
@@ -43,7 +43,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 /usr/bin/swiftc -swift-version 5 -target arm64-apple-macosx14.0 -I .build -L .build -lSwiftTerm -module-cache-path .build/cache -parse-as-library -O -whole-module-optimization -num-threads 5 -module-name BuTTY Sources/BuTTY/*.swift -o "$bin/BuTTY"
-for tool in butty-console plink puttygen; do
+for tool in butty-console plink puttygen pscp psftp; do
     /usr/bin/codesign --force -s - --timestamp=none "$bin/$tool"
 done
 /usr/bin/codesign --force -s - --timestamp=none "$app"

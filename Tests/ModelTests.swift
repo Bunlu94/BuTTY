@@ -64,7 +64,10 @@ enum ModelTests {
         reject("Plink ProxyJump") { _ = try win.launch(helper: helper) }
         win.jump = ""
         win.kind = .sftp
-        reject("SFTP PPK") { _ = try win.launch(helper: helper) }
+        let pftp = try win.launch(helper: helper)
+        precondition(pftp.executable == "/App/path with spaces/psftp")
+        precondition(pftp.args.contains(ppk.path) && !pftp.args.contains("-A") && !pftp.args.contains("-t"))
+        precondition(!pftp.args.contains("-L") && !pftp.args.contains("-a") && pftp.args.last == "edge-01")
         win.usePlink = true
         win.identity = key.path
         let fileTransfer = try win.launch(helper: helper)
@@ -90,6 +93,33 @@ enum ModelTests {
         let launch = try sftp.launch(helper: helper)
         precondition(launch.executable == "/usr/bin/sftp" && launch.args.contains("-P"))
         precondition(launch.args.last == "operator@[2001:db8::1]" && !launch.args.contains("-L"))
+
+        for plink in [false, true] {
+            var options = Profile()
+            options.host = "host.example"
+            options.usePlink = plink
+            options.agentForwarding = true
+            let standard = try options.launch(helper: helper).args
+            precondition(standard.contains("-t") && standard.contains("-A"))
+            precondition(!standard.contains("-noagent") && !standard.contains("IdentityAgent=none"))
+            options.noPTY = true
+            options.useAgent = false
+            let noPTY = try options.launch(helper: helper).args
+            precondition(noPTY.contains("-T") && !noPTY.contains("-t") && !noPTY.contains("-A"))
+            precondition(noPTY.contains(plink ? "-noagent" : "IdentityAgent=none"))
+            precondition(noPTY.contains(plink ? "-a" : "ForwardAgent=no"))
+            options.noShell = true
+            reject("empty tunnel-only session") { _ = try options.launch(helper: helper) }
+            options.forwards = [Forward(mode: "D", listen: 1080)]
+            let tunnel = try options.launch(helper: helper).args
+            precondition(tunnel.contains("-N") && tunnel.contains("-D"))
+            precondition(!tunnel.contains("-t") && !tunnel.contains("-T"))
+            options.kind = .sftp
+            options.forwards = []
+            let transfer = try options.launch(helper: helper).args
+            precondition(transfer.contains("IdentityAgent=none"))
+            precondition(!transfer.contains("-t") && !transfer.contains("-T") && !transfer.contains("-N"))
+        }
 
         for bad in ["-oProxyCommand=foo", "host command", "example:22", "999.0.0.1", "10.0.0", "10..1.2", "::g", "[::1]:22", "a\u{0}b", "abc;ls", "@host", "bad@bad@host", "a..com", "user@-F"] {
             var c = p
@@ -119,7 +149,7 @@ enum ModelTests {
         c.kind = .serial
         c.device = "/dev/cu.usbserial-DEMO0001"
         let serial = try c.launch(helper: helper)
-        precondition(serial.executable == helper && serial.args == ["serial", c.device, "9600", "8", "none", "1", "none"])
+        precondition(serial.executable == helper && serial.args == ["serial", c.device, "9600", "8", "none", "1", "xonxoff"])
         c.device = "/dev/cu.../file"
         reject("device traversal") { _ = try c.launch(helper: helper) }
         c.kind = .local
@@ -134,6 +164,25 @@ enum ModelTests {
         }
 
         let output = dir.appendingPathComponent("profiles.json")
+        var legacy = Profile()
+        legacy.kind = .rlogin
+        legacy.port = legacy.kind.defaultPort
+        legacy.host = "operator@legacy.example"
+        let rlogin = try legacy.launch(helper: helper)
+        precondition(rlogin.executable == login.executable)
+        precondition(rlogin.args == ["-rlogin", "-P", "513", "-l", "operator", "legacy.example"])
+        legacy.host = "legacy.example"
+        legacy.port = 1513
+        let custom = try legacy.launch(helper: helper)
+        precondition(custom.args == ["-rlogin", "-P", "1513", "legacy.example"])
+        legacy.user = "-pw"
+        reject("Rlogin user option") { _ = try legacy.launch(helper: helper) }
+        legacy.user = ""
+        legacy.host = "-proxycmd"
+        reject("Rlogin host option") { _ = try legacy.launch(helper: helper) }
+        legacy.host = "legacy.example"
+        legacy.port = 65536
+        reject("Rlogin invalid port") { _ = try legacy.launch(helper: helper) }
         try ProfileStore.write([p, c], to: output)
         let back = try ProfileStore.read(from: output)
         precondition(back == [p, c])
@@ -141,12 +190,25 @@ enum ModelTests {
         precondition(attrs[.posixPermissions] as? Int == 0o600)
         let oldJSON = try String(contentsOf: output, encoding: .utf8)
         precondition(!oldJSON.contains("usePlink") && back[0].usePlink == nil)
+        precondition(back[0].closeOnExit == nil && back[0].exitPolicy == .clean && back[0].isDefault == nil)
+        precondition(back[0].noShell == nil && back[0].noPTY == nil && back[0].useAgent == nil)
         reject("duplicate profile ID") { try ProfileStore.write([p, p], to: output) }
         let intact = try ProfileStore.read(from: output)
         precondition(intact == back)
         try ProfileStore.write([c, interactive], to: output)
         let replaced = try ProfileStore.read(from: output)
         precondition(replaced == [c, interactive] && replaced[1].usesPlink)
+        var defaults = Profile()
+        defaults.isDefault = true
+        defaults.useAgent = false
+        defaults.noShell = true
+        defaults.noPTY = true
+        for policy in CloseOnExit.allCases {
+            defaults.closeOnExit = policy.rawValue
+            try ProfileStore.write([defaults], to: output)
+            let restored = try ProfileStore.read(from: output)
+            precondition(restored == [defaults] && restored[0].exitPolicy == policy)
+        }
         try Data(#"{"version": 999, "profiles": []}"#.utf8).write(to: output)
         reject("unknown schema") { _ = try ProfileStore.read(from: output) }
         try Data("bad data".utf8).write(to: output)
