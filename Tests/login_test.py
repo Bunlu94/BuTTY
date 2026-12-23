@@ -13,8 +13,7 @@ import termios
 import time
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-HELPER = ROOT / 'dist/BuTTY.app/Contents/MacOS/butty-login'
+HELPER = None
 PROMPT = b'login as: '
 OPTIONS = ['-ssh', '-2', '-P', '2200', '-i', '/test/key with spaces.ppk', 'router.invalid']
 
@@ -33,7 +32,12 @@ class LoginTests(unittest.TestCase):
         cls.root = Path(cls.work.name)
         cls.binary = cls.root / 'app' / 'butty-login'
         cls.binary.parent.mkdir()
-        shutil.copy2(HELPER, cls.binary)
+        if HELPER is not None:
+            shutil.copy2(HELPER, cls.binary)
+        else:
+            source = Path(__file__).resolve().parents[1] / "Tools/login.c"
+            subprocess.run(["/usr/bin/clang", "-std=c11", "-O2", str(source),
+                            "-o", str(cls.binary)], check=True)
         cls.plink = cls.binary.with_name('plink')
         cls.plink.write_text(
             f'#!{sys.executable}\n'
@@ -140,5 +144,5 @@ class LoginTests(unittest.TestCase):
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and not sys.argv[1].startswith('-'):
-        HELPER = Path(sys.argv.pop(1)).resolve()
+        HELPER = Path(sys.argv.pop(1)).resolve(strict=True)
     unittest.main()

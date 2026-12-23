@@ -59,7 +59,19 @@ bash build.sh
 bash test.sh
 ```
 
-Derleme çıktısı `dist/BuTTY.app` olur. Paketi kendi Uygulamalar klasörüne kopyalayıp açabilirsin. Bu sürüm yerel olarak ad hoc imzalanır ve Apple noter onayı taşımaz. macOS güvenlik ayarlarını değiştirmeden kendi Mac’inde derle.
+Derleme çıktısı `dist/BuTTY-macOS-arm64.zip` dosyasıdır. İlk kurulumda arşivi kullanacağın klasöre çıkar. Derleme ve testler geçici uygulama kopyalarını işlem bittiğinde kaldırır. Bu sürüm yerel olarak ad hoc imzalanır ve Apple noter onayı taşımaz. macOS güvenlik ayarlarını değiştirmeden kendi Mac’inde derle.
+
+## Mevcut kurulumu güncelleme
+
+Bu Mac’te BuTTY, proje dizininin yanındaki **Uygulamalar** klasöründedir. Oturumlarını bitirip BuTTY’den çıktıktan sonra proje dizininde şu komutu çalıştır.
+
+```sh
+bash build.sh --update
+```
+
+Komut yeni sürümü derler, iki uygulamanın kimlik ve imzalarını denetler, ardından **../Uygulamalar/BuTTY.app** paketini aynı konumda tek işlemde değiştirir. Uygulama açıksa veya hedef bulunamazsa durur. İkinci bir uygulama oluşturmaz. Profil ve ayar dosyalarına dokunmaz.
+
+Güncelleme testleri geçici bir klasörde önce sürüm yükseltmeyi, sonra aynı sürümü yeniden kurmayı dener. Yalnız bu kontroller için normal derlemeden sonra `bash test.sh --update-only` çalıştır.
 
 ## Kaynak ve test kapsamı
 

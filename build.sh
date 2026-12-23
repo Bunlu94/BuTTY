@@ -1,7 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-mkdir -p .build dist
+mode=archive
+if [[ $# == 1 && $1 == --update ]]; then
+    mode=update
+elif [[ $# != 0 ]]; then
+    echo "Usage: bash build.sh [--update]" >&2
+    exit 2
+fi
+mkdir -p .build
 /bin/bash Tools/fetch-term.sh
 if [[ ! -f .build/libSwiftTerm.a || ! -f .build/SwiftTerm.swiftmodule || Tools/SwiftTerm.patch -nt .build/libSwiftTerm.a || Tools/build-term.sh -nt .build/libSwiftTerm.a ]]; then
   /bin/bash Tools/build-term.sh
@@ -47,12 +54,15 @@ for tool in butty-console butty-login plink puttygen pscp psftp; do
 done
 /usr/bin/codesign --force -s - --timestamp=none "$app"
 /usr/bin/codesign --verify --strict --deep "$app"
-if [[ -e dist/BuTTY.app ]]; then
-    [[ ! -L dist/BuTTY.app && "$(/usr/bin/plutil -extract CFBundleIdentifier raw dist/BuTTY.app/Contents/Info.plist)" == app.butty.mac ]] || exit 1
-    /bin/mv dist/BuTTY.app "$stage/previous.app"
+if [[ "$mode" == update ]]; then
+    # A local update always replaces this installation. Never fall back to another folder.
+    /bin/bash Tools/update.sh "$app" "$PWD/../Uygulamalar/BuTTY.app"
+else
+    # Only a ZIP leaves the temporary workspace. Finder should see a single app.
+    mkdir -p dist
+    archive=BuTTY-macOS-arm64.zip
+    /usr/bin/ditto -c -k --keepParent --norsrc "$app" "$stage/$archive"
+    /usr/bin/unzip -tq "$stage/$archive"
+    /bin/mv -f "$stage/$archive" "dist/$archive"
+    echo "Hazır: $PWD/dist/$archive"
 fi
-if ! /bin/mv "$app" dist/BuTTY.app; then
-    if [[ -d "$stage/previous.app" ]]; then /bin/mv "$stage/previous.app" dist/BuTTY.app; fi
-    exit 1
-fi
-echo "Hazır: $PWD/dist/BuTTY.app"
