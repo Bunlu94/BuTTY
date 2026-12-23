@@ -19,10 +19,8 @@ mkdir -p "$bin" "$res"
 /bin/cp .build/putty/plink .build/putty/puttygen .build/putty/pscp .build/putty/psftp "$bin/"
 /bin/cp .build/putty/LICENCE "$res/PuTTY-LICENSE.txt"
 /bin/cp Vendor/SwiftTerm-1.99.6/LICENSE "$res/SwiftTerm-LICENSE.txt"
-if [[ ! -f .build/BuTTY.icns || Tools/icon.swift -nt .build/BuTTY.icns ]]; then
-  /usr/bin/swift -module-cache-path .build/cache Tools/icon.swift
-fi
-/bin/cp .build/BuTTY.icns "$res/BuTTY.icns"
+/usr/bin/swift -module-cache-path .build/cache Tools/icon.swift
+/bin/cp .build/PuTTY.icns "$res/PuTTY.icns"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -31,10 +29,10 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>BuTTY</string>
 <key>CFBundleName</key><string>BuTTY</string>
 <key>CFBundleIdentifier</key><string>app.butty.mac</string>
-<key>CFBundleIconFile</key><string>BuTTY.icns</string>
+<key>CFBundleIconFile</key><string>PuTTY.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>0.2.1</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>CFBundleDevelopmentRegion</key><string>tr</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>

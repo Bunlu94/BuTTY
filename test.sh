@@ -5,6 +5,10 @@ app=dist/BuTTY.app
 bin="$app/Contents/MacOS"
 if [[ ! -x "$bin/BuTTY" ]]; then /bin/bash build.sh; fi
 /usr/bin/codesign --verify --strict --deep "$app"
+[[ "$(/usr/bin/plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")" == PuTTY.icns ]]
+/usr/bin/cmp .build/PuTTY.icns "$app/Contents/Resources/PuTTY.icns"
+/usr/bin/cmp Licenses/PuTTY.txt "$app/Contents/Resources/PuTTY-LICENSE.txt"
+echo "PASS: PuTTY app icon and licence"
 mkdir -p .build/cache
 compile=(/usr/bin/swiftc -swift-version 5 -module-cache-path .build/cache Sources/BuTTY/Models.swift)
 "${compile[@]}" Tests/ModelTests.swift -o .build/ModelTests

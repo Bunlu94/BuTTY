@@ -1,6 +1,6 @@
 # BuTTY
 
-**0.2.0 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
+**0.2.1 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
 
 BuTTY, Windows’ta PuTTY kullanan ağ yöneticileri için bağımsız bir macOS terminal uygulamasıdır. Klasik **Session** ekranından SSH veya seri konsol bağlantısı açabilirsin. Ayarların büyük bölümü İngilizce, ek araçlar ve bazı uyarılar Türkçedir.
 
@@ -60,6 +60,8 @@ bash test.sh
 Derleme çıktısı `dist/BuTTY.app` olur. Paketi kendi Uygulamalar klasörüne kopyalayıp açabilirsin. Bu sürüm yerel olarak ad hoc imzalanır ve Apple noter onayı taşımaz. macOS güvenlik ayarlarını değiştirmeden kendi Mac’inde derle.
 
 ## Kaynak ve test kapsamı
+
+BuTTY, PuTTY 0.85’in özgün uygulama simgesini kullanır. `Resources/putty.ico` Windows paketindeki `windows/putty.ico` dosyasıdır. `Resources/putty.svg` aynı sürümdeki `icons/mksvg.py putty_icon -o putty.svg` komutunun çıktısıdır. Küçük simgeler ICO’dan, büyük boyutlar vektör çiziminden alınır. Simgenin telif ve izin bilgileri [PuTTY lisansında](Licenses/PuTTY.txt) yer alır.
 
 [PuTTY 0.85 kaynak arşivinden](https://the.earth.li/~sgtatham/putty/0.85/putty-0.85.tar.gz) üretilen `PuTTYLayout.swift`, İngilizce panel başlıklarını ve Windows pencere oranlarını içerir. Aşağıdaki komut arşivin SHA-256 değerini, yapılandırma tablosunu, lisansını ve kullanılan komut seçeneklerini doğrular.
 

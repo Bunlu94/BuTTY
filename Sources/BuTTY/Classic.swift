@@ -318,7 +318,8 @@ struct ClassicConfiguration: View {
     }
     private func about() {
         let a=NSAlert()
-        a.messageText="BuTTY 0.2.0"
+        let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
+        a.messageText="BuTTY " + version
         a.informativeText="An independent macOS terminal client.\nPuTTY Plink & PuTTYgen 0.85 · SwiftTerm 1.99.6\n\nFor documentation and third-party licences, see Help."
         a.addButton(withTitle:"OK"); a.runModal()
     }
