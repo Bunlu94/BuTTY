@@ -1,88 +1,66 @@
 # BuTTY
 
-**0.3.0 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
+**A native macOS terminal for network engineers who miss the PuTTY workflow.**
 
-BuTTY, Windows’ta PuTTY kullanan ağ yöneticileri için bağımsız bir macOS terminal uygulamasıdır. Klasik **Session** ekranından SSH veya seri konsol bağlantısı açabilirsin. Ayarların büyük bölümü İngilizce, ek araçlar ve bazı uyarılar Türkçedir.
+[Turkish guide / Türkçe rehber](README.tr.md) · **0.3.1** · Experimental · Apple Silicon · macOS 14+
 
-## Hızlı başlangıç
+Enter an IP address, choose **SSH**, and click **Open**. BuTTY asks for your username in the terminal. If a switch is still on the bench, choose **Serial** instead, select your USB console cable, and set the baud rate.
 
-- **SSH** için `Host Name (or IP address)` alanına adresi veya `kullanıcı@sunucu` yaz. Portu kontrol edip **Open**’a bas. Yalnızca adres yazdıysan ve **Connection → Data → Auto-login username** boşsa, Plink ve OpenSSH bağlantıdan önce terminalde `login as:` sorar. Burada yazdığın adı profile kaydetmez. Boş bırakırsan Mac kullanıcı adını otomatik göndermez. İlk bağlantıda sunucu parmak izini güvenilir bir kaynaktan doğrula. Plink ve OpenSSH ayrı sunucu kayıtları kullanır.
-- **Seri konsol** için kabloyu tak. **Serial**’ı seç, `Serial line` alanında USB portunu kontrol et, `Speed` alanına cihazın hızını yaz. Tek uygun port varsa otomatik seçilir. Boş ekranla karşılaşırsan Enter’a bas.
-- **Akış denetimi** PuTTY varsayılanı olan XON/XOFF ile başlar. Akış denetimi istemeyen bir ağ cihazında sol ağaçtan **Connection → Serial** sayfasına gir. **9600 · 8N1** veya **115200 · 8N1** düğmesi 8 veri biti, paritesiz, 1 dur biti ve **Flow control → None** ayarlar.
-- **Other** listesinden Telnet, Rlogin, Raw, SFTP veya yerel terminal seçebilirsin. Telnet, Rlogin ve Raw şifreleme sağlamaz. Raw için portu elle gir.
-- **Saved Sessions** alanına ad yazıp **Save**’e bas. Listeden oturumu seçip **Load** ile düzenle. Çift tıklayarak doğrudan bağlan. **Default Settings** kaydına kaydettiğin bağlantı ayarları yeni oturumlara uygulanır. Hedef adresi ve USB portu bu kayıttan çıkarılır.
-- **Paralel oturumlar** için ilk bağlantıdan itibaren **+ New Session** veya ⌘N ile yeni hedef aç. Aynı hedefe tekrar bağlanmak için **Duplicate Session** veya ⇧⌘D kullan. Her bağlantı ayrı sekmede çalışır. Aynı başlığın sonraki kopyalarında (2), (3) gibi numaralar görünür. Yeni bağlantı ekranındaki **Cancel** önceki sekmeye döner.
-- **Kapatma** için sekmenin × düğmesini veya ⇧⌘W tuşlarını kullan. Sol üstteki kırmızı düğme ve ⌘Q tüm uygulamadan çıkar. Çalışan oturumlar varsa önce onay istenir.
-- **Close window on exit** terminal oturumunu yönetir. `Only on clean exit` seçiliyken hatalı çıkıştan sonra mesajlar ekranda kalır. Son oturum kapanınca yapılandırma ekranına dönülür.
+You can keep the serial console open while you test the management IP over SSH. A second SSH tab lets you check the device from a fresh session without closing your first one.
 
-## Kısayollar ve ek özellikler
+## Connect to a device
 
-| İşlem | Kısayol |
+| Task | How to do it |
 | --- | --- |
-| Yeni bağlantı | ⌘N |
-| Bağlantı ayarları | ⌘K |
-| Seri bağlantı | ⌥⌘S |
-| Profili kaydet | ⌘S |
-| Yerel terminal | ⌘T |
-| Oturumu çoğalt veya kapat | ⇧⌘D veya ⇧⌘W |
-| Terminalde ara | ⌘F |
-| Dosya aktarımı, anahtarlar, ping ve DNS | ⇧⌘U |
-| Komut kitaplığı | ⇧⌘J |
-| Oturum kenar çubuğunu açıp kapat | ⌘0 |
+| Open an SSH session | Enter a host such as `192.0.2.10`. With no username in the profile, BuTTY shows `login as:` before it connects. To specify the user up front, enter `operator@192.0.2.10` or set **Connection → Data → Auto-login username**. |
+| Connect a console cable | Choose **Serial** and check **Serial line** and **Speed**. For devices that require 9600 baud, 8 data bits, no parity, 1 stop bit and no flow control, choose **Connection → Serial → 9600 · 8N1**. Check the device manual first. |
+| Keep two sessions in view | Use **+ New Session** for a different target or **Duplicate Session** for the same one. Right-click another tab and choose **Show Side by Side**. |
+| Reuse settings | Enter a name under **Saved Sessions** and click **Save**. Double-click the saved entry to connect again. |
+| Adjust text size | Open **Window → Appearance → Font settings**. New installations start at **14 pt**. Updates preserve your chosen size. |
 
-Terminalde metin seçmek kopyalar, sağ tıklamak yapıştırır. **Window → Selection** sayfasından değiştirebilirsin. Türkçe klavyede Option ile özel karakter yazamıyorsan **Terminal → Keyboard** altında Option tuşunun Meta işlevini kapat. Görüntü ve klavye ayarları bu Mac’te tüm oturumlar için saklanır.
+## What’s included
 
-**Session** menüsünde kopyalama, arama, kayıt, ekranı sıfırlama ve çıktı aktarımı bulunur. İki terminali yan yana görmek için ikinci sekmeye sağ tıklayıp **Show Side by Side**’ı seç. Seri, Telnet ve Raw bağlantılarında önce `Ctrl+]` tuşlarına basıp bırak. Ardından `q` bağlantıyı kapatır ve `?` yardım gösterir. Seri veya Telnet’te `b` Break sinyali gönderir ve cihazdaki işlemi kesebilir.
+- **SSH and tunnels.** Use PuTTY Plink or macOS OpenSSH. Configure local, remote, or dynamic port forwarding. Choose OpenSSH for ProxyJump.
+- **File transfers and keys.** Open an interactive SFTP session or use the transfer panel for SCP and SFTP. PuTTYgen handles PPK and OpenSSH key conversions.
+- **Session imports.** Bring over basic settings from a Windows PuTTY Sessions registry export, an OpenSSH config, or a BuTTY JSON backup. Review the imported settings and select the Mac’s serial device for each Windows COM port.
+- **Terminal tools.** Search scrollback, copy a selection, keep command snippets, export terminal output, or enable logging per session. The tools panel also includes ping and DNS lookups.
+- **Other connections.** Open a local shell, Telnet, Rlogin, or Raw TCP session. Telnet, Rlogin, and Raw TCP do not encrypt traffic.
 
-## PuTTY ile uyumluluk
+## Keyboard shortcuts
 
-| İçerik | Uygulama |
+| Action | Shortcut |
 | --- | --- |
-| SSH ve Rlogin | PuTTY Plink 0.85. SSH için OpenSSH de seçilebilir. |
-| SSH anahtarları | **Connection → SSH → Auth → Credentials**. PPK dosyaları PuTTY araçlarını seçer. PuTTYgen iki yönde OpenSSH ve PPK dönüşümü yapar. |
-| Dosya aktarımı | **Other → SFTP** altında PSFTP veya OpenSSH. Dosya seçimiyle aktarım için **More → Tools** altında PSCP ya da scp. Eski SCP seçeneği PSCP’de `-scp`, OpenSSH’de `-O` kullanır. |
-| Tüneller | **Connection → SSH → Tunnels** altında yerel, uzak ve dinamik yönlendirme. Dinleme adresi 127.0.0.1. ProxyJump ve canlı tutma aralığı için OpenSSH seç. |
-| Terminal | SwiftTerm 1.99.6, PuTTY renkleri, Courier New 10 punto ve 2.000 satır geçmiş. |
-| Seri, Telnet, Raw | BuTTY’nin macOS için geliştirilmiş yardımcı programı. |
-| Profil aktarımı | **File → Import Sessions** veya **More** üzerinden BuTTY JSON, Windows PuTTY Sessions dalı (.reg) ve OpenSSH config. |
+| New session | ⌘ N |
+| Duplicate session | ⇧ ⌘ D |
+| Close the selected session | ⇧ ⌘ W |
+| Open a serial connection setup | ⌥ ⌘ S |
+| Find in the terminal | ⌘ F |
+| File transfers, keys, and network tools | ⇧ ⌘ U |
+| Local terminal | ⌘ T |
 
-İçe aktarım temel bağlantı alanlarını kapsar. Windows COM portu yerine Mac’teki USB portunu seç. OpenSSH joker desenleri, Match, Include ve komut yönergeleri aktarılmaz. Özel anahtar dosyaları taşınmaz. Oturum kaydı ve SSH agent yönlendirmesi içe aktarılan profillerde kapalı başlar. Profiller, komutlar ve günlükler şifrelenmez. Parola veya özel anahtar ekleme.
+The **×** on a tab closes that session. The red window button quits BuTTY and asks for confirmation if sessions are running.
 
-## Kaynaktan derleme
+## Build and run
 
-Apple Silicon bir Mac, Swift 6.4 içeren Xcode Command Line Tools ve Python 3 gerekir. Homebrew kurulumu gerekmez. İlk derleme SwiftTerm kaynaklarını ve PuTTY araçlarını indirmek için internet erişimi ister.
-
-Depo kökünde çalıştır.
+Use an Apple Silicon Mac with macOS 14 or later, Xcode Command Line Tools with Swift 6.4, and Python 3. The first build downloads pinned dependencies. You do not need to install Homebrew.
 
 ```sh
+git clone https://github.com/Bunlu94/BuTTY.git
+cd BuTTY
 bash build.sh
 bash test.sh
 ```
 
-Derleme çıktısı `dist/BuTTY-macOS-arm64.zip` dosyasıdır. İlk kurulumda arşivi kullanacağın klasöre çıkar. Derleme ve testler geçici uygulama kopyalarını işlem bittiğinde kaldırır. Bu sürüm yerel olarak ad hoc imzalanır ve Apple noter onayı taşımaz. macOS güvenlik ayarlarını değiştirmeden kendi Mac’inde derle.
+Extract `dist/BuTTY-macOS-arm64.zip` in your preferred applications folder. The local build is ad hoc signed and has no Apple notarization. Most UI labels are in English, with some tools and prompts in Turkish.
 
-## Mevcut kurulumu güncelleme
+If your existing installation is at `../Uygulamalar/BuTTY.app` relative to the project, quit BuTTY and run `bash build.sh --update`. The updater verifies both bundles and replaces the existing one in place. It stops if the target is missing or running.
 
-Bu Mac’te BuTTY, proje dizininin yanındaki **Uygulamalar** klasöründedir. Oturumlarını bitirip BuTTY’den çıktıktan sonra proje dizininde şu komutu çalıştır.
+## Before using BuTTY on a live network
 
-```sh
-bash build.sh --update
-```
+Verify the server’s host key fingerprint through a trusted channel on first connection. Plink and OpenSSH keep separate host key records. Profiles, snippets, and terminal logs are stored locally without application-level encryption. Keep passwords and private key contents out of them.
 
-Komut yeni sürümü derler, iki uygulamanın kimlik ve imzalarını denetler, ardından **../Uygulamalar/BuTTY.app** paketini aynı konumda tek işlemde değiştirir. Uygulama açıksa veya hedef bulunamazsa durur. İkinci bir uygulama oluşturmaz. Profil ve ayar dosyalarına dokunmaz.
+The test suite covers profile validation, SSH username prompts, simultaneous connections over loopback, virtual serial ports, file transfer client startup, key conversion, and in-place updates. It stops before remote authentication. Physical cables and end-to-end transfers still need testing with your equipment.
 
-Güncelleme testleri geçici bir klasörde önce sürüm yükseltmeyi, sonra aynı sürümü yeniden kurmayı dener. Yalnız bu kontroller için normal derlemeden sonra `bash test.sh --update-only` çalıştır.
+## Project and credits
 
-## Kaynak ve test kapsamı
-
-BuTTY, PuTTY 0.85’in özgün uygulama simgesini kullanır. `Resources/putty.ico` Windows paketindeki `windows/putty.ico` dosyasıdır. `Resources/putty.svg` aynı sürümdeki `icons/mksvg.py putty_icon -o putty.svg` komutunun çıktısıdır. Küçük simgeler ICO’dan, büyük boyutlar vektör çiziminden alınır. Simgenin telif ve izin bilgileri [PuTTY lisansında](Licenses/PuTTY.txt) yer alır.
-
-[PuTTY 0.85 kaynak arşivinden](https://the.earth.li/~sgtatham/putty/0.85/putty-0.85.tar.gz) üretilen `PuTTYLayout.swift`, İngilizce panel başlıklarını ve Windows pencere oranlarını içerir. Aşağıdaki komut arşivin SHA-256 değerini, yapılandırma tablosunu, lisansını ve kullanılan komut seçeneklerini doğrular.
-
-```sh
-python3 Tools/putty_layout.py --fetch --check
-```
-
-Uyarlama `config.c`, `windows/dialog.c`, `windows/putty-common.rc2`, `conf.h`, `settings.c` ve ilgili komut satırı tanımlarını temel alır. Dört PuTTY aracı doğrulanmış Homebrew paketinden alınır. [PuTTY lisansı](Licenses/PuTTY.txt) ve SwiftTerm lisansı uygulama içindeki **Help** ekranında da bulunur.
-
-BuTTY bağımsız bir uyarlamadır. PuTTY’nin tüm gelişmiş SSH ayarlarını, X11, SUPDUP ve Pageant arayüzlerini içermez. Testler SSH kullanıcı adı istemini ve girilen adın doğru programa aktarılmasını, profil doğrulamasını, komut seçenekleri, sanal seri port, yerel Telnet ve Raw TCP ile Plink, PSCP ve PSFTP üzerinden SSH sürüm satırı alışverişini kapsar. PuTTYgen geçici bir test anahtarını PPK ve OpenSSH biçimleri arasında dönüştürür ve parmak izinin aynı kaldığını kontrol eder. Gerçek cihazla giriş, fiziksel seri kablo ve dosya aktarımı ayrıca doğrulanmalıdır.
+BuTTY is an independent macOS application built with SwiftUI and AppKit. Its configuration layout follows PuTTY 0.85. It uses [SwiftTerm 1.99.6](Licenses/SwiftTerm.txt) for terminal emulation and includes [PuTTY tools and artwork](Licenses/PuTTY.txt). BuTTY supports a subset of PuTTY’s features and is unaffiliated with the PuTTY project.

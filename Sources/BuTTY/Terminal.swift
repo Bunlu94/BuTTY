@@ -153,7 +153,7 @@ private final class BellOverload: @unchecked Sendable {
         opts.regionalIndicatorWidth = defaults.bool(forKey: "narrowFlags") ? .narrow : .wide
         opts.cursorStyle = Self.cursor
         opts.enableOsc8Hyperlinks = !defaults.bool(forKey: "disableLinks")
-        view = ConsoleView(frame: CGRect(x:0,y:0,width:860,height:510),font:.monospacedSystemFont(ofSize:14,weight:.regular),options:opts)
+        view = ConsoleView(frame: CGRect(x:0,y:0,width:860,height:510),font:.monospacedSystemFont(ofSize:ClassicDefaults.fontSize,weight:.regular),options:opts)
         view.processDelegate = self
         appearance()
         view.resize(cols:opts.cols,rows:opts.rows)

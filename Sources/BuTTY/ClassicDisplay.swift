@@ -5,8 +5,8 @@ import AppKit
 // Respect existing user choices, including the alternate macOS colour schemes.
 enum ClassicDefaults {
     static let scrollback = 2_000
-    static let fontName = NSFont(name: "Courier New", size: 10) == nil ? "Menlo" : "Courier New"
-    static let fontSize = 10.0
+    static let fontSize = 14.0
+    static let fontName = NSFont(name: "Courier New", size: fontSize) == nil ? "Menlo" : "Courier New"
     static let optionMeta = true
     static let bellCount = 5
     static let bellInterval = 2
