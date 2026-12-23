@@ -1,0 +1,156 @@
+import Foundation
+
+@main
+enum ModelTests {
+    static func reject(_ name: String, _ operation: () throws -> Void) {
+        do {
+            try operation()
+            fatalError("Unexpectedly accepted: \(name)")
+        } catch {}
+    }
+
+    static func main() throws {
+        let helper = "/App/path with spaces/butty-console"
+        let manager = FileManager.default
+        let dir = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: dir) }
+        let key = dir.appendingPathComponent("ssh key")
+        try Data("Mock only — never passed to a running ssh process".utf8).write(to: key)
+
+        var p = Profile()
+        p.host = " operator@edge-01 "
+        p.name = "İstanbul Ağ Geçidi"
+        p.identity = key.path
+        p.port = 2222
+        p.ipv = "4"
+        p.compression = true
+        p.jump = "other@[2001:db8::2]:9999"
+        p.forwards = [
+            Forward(mode: "L", listen: 8080, target: "web.example", targetPort: 443),
+            Forward(mode: "R", listen: 8080, target: "::1", targetPort: 8000),
+            Forward(mode: "D", listen: 1080)
+        ]
+        let ssh = try p.launch(helper: helper)
+        precondition(ssh.executable == "/usr/bin/ssh" && ssh.args.suffix(2) == ["--", "operator@edge-01"])
+        precondition(ssh.args.contains("other@[2001:db8::2]:9999"))
+        precondition(ssh.args.contains("127.0.0.1:8080:web.example:443"))
+        precondition(ssh.args.contains("127.0.0.1:8080:[::1]:8000"))
+        precondition(ssh.args.contains("127.0.0.1:1080"))
+        precondition(ssh.args.contains(key.path) && ssh.args.contains("IdentitiesOnly=yes"))
+        precondition(!ssh.args.contains("-A") && ssh.args.contains("ForwardAgent=no"))
+
+        var interactive = Profile()
+        interactive.host = "192.0.2.26"
+        interactive.usePlink = true
+        let login = try interactive.launch(helper: helper)
+        precondition(login.executable == "/App/path with spaces/plink")
+        precondition(login.args == ["-ssh", "-2", "-t", "-P", "22", "-a", "192.0.2.26"])
+        precondition(!login.args.contains("-l") && !login.args.contains("-batch"))
+        let ppk = dir.appendingPathComponent("network key.PPK")
+        try Data("synthetic fixture, not a real key".utf8).write(to: ppk)
+        var win = p
+        win.identity = ppk.path
+        win.jump = ""
+        win.usePlink = false
+        win.agentForwarding = true
+        let puTTY = try win.launch(helper: helper)
+        precondition(win.usesPlink && puTTY.executable == login.executable)
+        precondition(puTTY.args == ["-ssh", "-2", "-t", "-P", "2222", "-A", "-l", "operator", "-4", "-C",
+                                    "-i", ppk.path, "-L", "127.0.0.1:8080:web.example:443",
+                                    "-R", "127.0.0.1:8080:[::1]:8000", "-D", "127.0.0.1:1080", "edge-01"])
+        precondition(!puTTY.args.contains("-o") && !puTTY.args.contains("-a"))
+        win.jump = "bastion"
+        reject("Plink ProxyJump") { _ = try win.launch(helper: helper) }
+        win.jump = ""
+        win.kind = .sftp
+        reject("SFTP PPK") { _ = try win.launch(helper: helper) }
+        win.usePlink = true
+        win.identity = key.path
+        let fileTransfer = try win.launch(helper: helper)
+        precondition(!win.usesPlink && fileTransfer.executable == "/usr/bin/sftp")
+        win.kind = .ssh
+        reject("Plink with OpenSSH key") { _ = try win.launch(helper: helper) }
+        win.identity = ""
+        win.host = "-proxycmd"
+        reject("Plink host flag injection") { _ = try win.launch(helper: helper) }
+        win.host = "user@host"
+        win.user = "-pwfile"
+        reject("Plink user flag injection") { _ = try win.launch(helper: helper) }
+        win.host = "2001:db8::1"
+        win.user = "netops"
+        win.ipv = "6"
+        let ipv6 = try win.launch(helper: helper)
+        precondition(ipv6.args.contains("-6") && ipv6.args.last == "2001:db8::1")
+
+        var sftp = p
+        sftp.kind = .sftp
+        sftp.host = "operator@2001:db8::1"
+        sftp.ipv = "6"
+        let launch = try sftp.launch(helper: helper)
+        precondition(launch.executable == "/usr/bin/sftp" && launch.args.contains("-P"))
+        precondition(launch.args.last == "operator@[2001:db8::1]" && !launch.args.contains("-L"))
+
+        for bad in ["-oProxyCommand=foo", "host command", "example:22", "999.0.0.1", "10.0.0", "10..1.2", "::g", "[::1]:22", "a\u{0}b", "abc;ls", "@host", "bad@bad@host", "a..com", "user@-F"] {
+            var c = p
+            c.host = bad
+            reject(bad) { _ = try c.launch(helper: helper) }
+        }
+        for bad in ["-J", "a@-F", "bad@host:", "[::1]:70000", "user@host:abc", "a@host,other", "none", "tmp$(date)"] {
+            var c = p
+            c.jump = bad
+            reject(bad) { _ = try c.launch(helper: helper) }
+        }
+        for bad in ["-v", "bad key", "/dev/null", key.path + ".missing", "/%h", "/tmp/\u{0}foo"] {
+            var c = p
+            c.identity = bad
+            reject(bad) { _ = try c.launch(helper: helper) }
+        }
+        var c = p
+        c.forwards[1].mode = "D"
+        reject("conflicting local and dynamic tunnel") { _ = try c.launch(helper: helper) }
+        c = p
+        c.forwards[0].target = "evil:2222:foo"
+        reject("tunnel injection") { _ = try c.launch(helper: helper) }
+        c = p
+        c.port = 0
+        reject("port zero") { _ = try c.launch(helper: helper) }
+        c = Profile()
+        c.kind = .serial
+        c.device = "/dev/cu.usbserial-DEMO0001"
+        let serial = try c.launch(helper: helper)
+        precondition(serial.executable == helper && serial.args == ["serial", c.device, "9600", "8", "none", "1", "none"])
+        c.device = "/dev/cu.../file"
+        reject("device traversal") { _ = try c.launch(helper: helper) }
+        c.kind = .local
+        let local = try c.launch(helper: helper)
+        precondition(local.executable == "/bin/zsh" && local.args == ["-l"])
+        for kind in [ConnectionKind.telnet, .raw] {
+            c.kind = kind
+            c.host = "[::1]"
+            c.port = 2323
+            let session = try c.launch(helper: helper)
+            precondition(session.args == [kind.rawValue, "::1", "2323"])
+        }
+
+        let output = dir.appendingPathComponent("profiles.json")
+        try ProfileStore.write([p, c], to: output)
+        let back = try ProfileStore.read(from: output)
+        precondition(back == [p, c])
+        let attrs = try manager.attributesOfItem(atPath: output.path)
+        precondition(attrs[.posixPermissions] as? Int == 0o600)
+        let oldJSON = try String(contentsOf: output, encoding: .utf8)
+        precondition(!oldJSON.contains("usePlink") && back[0].usePlink == nil)
+        reject("duplicate profile ID") { try ProfileStore.write([p, p], to: output) }
+        let intact = try ProfileStore.read(from: output)
+        precondition(intact == back)
+        try ProfileStore.write([c, interactive], to: output)
+        let replaced = try ProfileStore.read(from: output)
+        precondition(replaced == [c, interactive] && replaced[1].usesPlink)
+        try Data(#"{"version": 999, "profiles": []}"#.utf8).write(to: output)
+        reject("unknown schema") { _ = try ProfileStore.read(from: output) }
+        try Data("bad data".utf8).write(to: output)
+        reject("malformed archive") { _ = try ProfileStore.read(from: output) }
+        print("PASS: OpenSSH, interactive Plink and PPK, SFTP, serial, raw TCP, telnet, local, input validation, tunnel rules, JSON compatibility, private file permissions")
+    }
+}

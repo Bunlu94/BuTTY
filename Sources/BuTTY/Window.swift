@@ -1,0 +1,209 @@
+import SwiftUI
+import AppKit
+import SwiftTerm
+
+struct ProfileSidebar:View {
+    @ObservedObject var w:Workspace
+    private var groups:[String] {
+        Array(Set(w.ordered.map { $0.favorite ? "★ Favoriler" : ($0.group.isEmpty ? "Oturumlar" : $0.group) })).sorted { a,b in
+            if a == "★ Favoriler" {return b != a}
+            if b == "★ Favoriler" {return false}
+            return a.localizedStandardCompare(b) == .orderedAscending
+        }
+    }
+    private func action(_ title:String, _ symbol:String, perform:@escaping ()->Void)->some View {
+        Button(action:perform) {HStack(spacing:10){Image(systemName:symbol).frame(width:18); Text(title);Spacer()}.contentShape(Rectangle())}.buttonStyle(.plain).padding(.vertical,5)
+    }
+    var body:some View {
+        VStack(alignment:.leading,spacing:0) {
+            HStack(spacing:10) {
+                Image(nsImage:NSApplication.shared.applicationIconImage).resizable().frame(width:40,height:40)
+                Text("BuTTY").font(.system(size:23,weight:.bold,design:.rounded))
+                Spacer()
+                Button {w.fresh()} label:{Image(systemName:"plus").fontWeight(.medium).padding(6).background(.white.opacity(0.10),in:RoundedRectangle(cornerRadius:7))}.buttonStyle(.plain).help("Yeni bağlantı  ⌘N")
+            }.padding(.bottom,19)
+            Button {w.home()} label:{
+                Label("Hızlı bağlantı",systemImage:"bolt.fill").fontWeight(.semibold)
+                    .frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,12).padding(.vertical,10)
+                    .background(Color.jewel.opacity(w.current == nil ? 0.17 : 0.06),in:RoundedRectangle(cornerRadius:9))
+            }.buttonStyle(.plain).foregroundStyle(Color.jewel)
+            HStack(spacing:7){
+                Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
+                TextField("Oturum ara",text:$w.filter).textFieldStyle(.plain)
+                if !w.filter.isEmpty { Button {w.filter=""} label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain) }
+            }.padding(9).background(.white.opacity(0.08),in:RoundedRectangle(cornerRadius:8)).padding(.vertical,13)
+            HStack {
+                Text("KAYITLI OTURUMLAR").font(.system(size:10,weight:.bold)).tracking(0.7).foregroundStyle(.secondary)
+                Spacer()
+                Menu {
+                    Button("İçe aktar…"){w.importProfiles()}
+                    Button("JSON olarak dışa aktar…"){w.exportProfiles()}.disabled(w.profiles.isEmpty)
+                } label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Profil aktarımı")
+            }.padding(.horizontal,3)
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:3) {
+                    if w.ordered.isEmpty {
+                        VStack(alignment:.leading,spacing:10) {
+                            Text(w.filter.isEmpty ? "Bağlantılarını buradan tek tıkla açabilirsin." : "Eşleşen oturum yok.").lineSpacing(3).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                            if w.filter.isEmpty {
+                                Button {w.importProfiles()} label:{Label("Profil içe aktar",systemImage:"square.and.arrow.down")}.buttonStyle(.plain).foregroundStyle(Color.jewel)
+                            }
+                        }.padding(.horizontal,4).padding(.top,12)
+                    }
+                    ForEach(groups,id:\.self) { g in
+                        Text(g).font(.system(size:11,weight:.semibold)).foregroundStyle(.secondary).padding(.top,11).padding(.bottom,3)
+                        ForEach(w.ordered.filter { $0.favorite ? g == "★ Favoriler" : ( $0.group.isEmpty ? "Oturumlar" : $0.group ) == g }) { p in
+                            HStack(spacing:8) {
+                                Image(systemName:p.kind.symbol).foregroundStyle(Color.jewel).frame(width:17)
+                                VStack(alignment:.leading,spacing:2) {
+                                    Text(p.title).lineLimit(1)
+                                    Text(p.kind.label + (p.host.isEmpty || p.name.isEmpty ? "" : "  ·  "+p.host)).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength:0)
+                                Button {w.connect(p)} label:{Image(systemName:"play.fill").padding(4)}.buttonStyle(.plain).help("Bağlan")
+                            }.padding(.vertical,7).padding(.horizontal,7)
+                                .background(.white.opacity(w.draft.id==p.id && w.current == nil ? 0.11:0.001),in:RoundedRectangle(cornerRadius:7))
+                                .contentShape(Rectangle()).onTapGesture(count:2){w.connect(p)}.onTapGesture{w.home(p)}
+                                .contextMenu {
+                                    Button("Bağlan"){w.connect(p)}
+                                    Button("Düzenle"){w.home(p)}
+                                    Button(p.favorite ? "Favorilerden çıkar":"Favorilere ekle"){w.favorite(p)}
+                                    Button("Çoğalt"){var q=p; q.id=UUID(); q.name=p.title+" • Kopya"; w.home(q)}
+                                    Divider()
+                                    Button("Sil",role:.destructive){w.delete(p)}
+                                }
+                        }
+                    }
+                }
+            }.padding(.top,4)
+            Divider().padding(.vertical,10)
+            action("Komut kitaplığı","text.badge.plus"){ w.sheet = .snippets }
+            action("Günlükler","folder"){w.showLogs()}
+            HStack {
+                action("Ayarlar","gearshape"){w.sheet = .appearance}
+                Button {w.sheet = .help} label:{Image(systemName:"questionmark.circle").font(.title3)}.buttonStyle(.plain).help("BuTTY yardımı")
+            }
+        }.padding(16).frame(width:231).background(Color.chrome).foregroundStyle(.white).environment(\.colorScheme,.dark)
+    }
+}
+
+struct SessionTab:View {
+    @ObservedObject var tab:Session
+    @ObservedObject var w:Workspace
+    var body:some View {
+        HStack(spacing:7) {
+            Circle().fill(tab.ended ? Color.secondary : Color.teal).frame(width:7,height:7)
+            Text(tab.spec.title).lineLimit(1).truncationMode(.middle).frame(maxWidth:154)
+            Button {w.close(tab)} label:{Image(systemName:"xmark").font(.system(size:10,weight:.semibold)).padding(3)}.buttonStyle(.plain).help("Sekmeyi kapat")
+        }.padding(.horizontal,10).padding(.vertical,7)
+            .background(w.current==tab.id || w.second==tab.id ? Color.primary.opacity(0.11) : Color.clear, in:RoundedRectangle(cornerRadius:7))
+            .contentShape(Rectangle()).onTapGesture {w.select(tab)}
+            .contextMenu {
+                if let p=tab.spec.profile {
+                    Button("Oturumu çoğalt") {w.connect(p)}
+                    Button("Bağlantıyı düzenle") {w.home(p)}
+                }
+                if w.current != nil && w.current != tab.id {Button("Yan yana göster"){w.second=tab.id}}
+                Button("Sekmeyi kapat"){w.close(tab)}
+            }
+    }
+}
+struct SessionPanel:View {
+    @ObservedObject var session:Session
+    @ObservedObject var w:Workspace
+    var body:some View {
+        VStack(spacing:0) {
+            HStack(spacing:12) {
+                Text(session.spec.profile?.kind.label ?? "Araç").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                Text(session.spec.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength:0)
+                if let p=session.spec.profile, p.kind == .serial || p.kind == .telnet {
+                    Button("Break") {if w.confirm("Break sinyali gönderilsin mi?","Cihazın çalışması kesintiye uğrayabilir.",action:"Gönder"){session.view.send([29,98])}}.disabled(session.ended)
+                }
+                Button {session.search()} label:{Image(systemName:"magnifyingglass")}.help("Terminalde bul")
+                Button {session.record()} label:{Image(systemName:session.capture == nil ? "record.circle":"stop.circle.fill").foregroundStyle(session.capture == nil ? Color.secondary:Color.red)}.disabled(session.ended).help(session.capture == nil ? "Çıktıyı kaydet":"Kaydı durdur")
+                Menu {
+                    if let profile=session.spec.profile {
+                        Button(session.ended ? "Yeniden bağlan":"Yeni sekmede çoğalt") {w.connect(profile)}
+                        Button("Profili düzenle"){w.home(profile)}
+                    }
+                    Button("Ekran ve geçmişi dışa aktar…"){session.exportText()}
+                    Button("Kaydırma geçmişini temizle"){session.view.clearScrollback()}
+                    Button("Terminali sıfırla"){session.view.resetToInitialState()}
+                    Button("Komut kitaplığı"){w.sheet = .snippets}
+                    if let log=session.capture {Button("Kaydı Finder’da göster"){NSWorkspace.shared.activateFileViewerSelecting([log.path])}}
+                    Divider()
+                    Button("Kapat"){w.close(session)}
+                } label:{Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            }.buttonStyle(.plain).padding(.horizontal,12).frame(height:36)
+            TerminalSurface(session:session).id(session.id).padding(.leading,6).padding(.vertical,5).background(Color(nsColor:session.view.nativeBackgroundColor))
+            HStack(spacing:8){
+                Circle().fill(session.ended ? Color.secondary : Color.teal).frame(width:7,height:7)
+                Text(session.status)
+                if let p=session.spec.profile, p.kind == .serial {Text("\(String(p.baud)) baud")}
+                if session.capture != nil {Label("Kayıt",systemImage:"record.circle").foregroundStyle(.red)}
+                Spacer()
+                if session.ended, let p=session.spec.profile {
+                    Button("Yeniden bağlan"){w.connect(p)}
+                }
+                Text(session.dimensions).monospacedDigit()
+            }.font(.caption).foregroundStyle(.secondary).padding(.horizontal,11).frame(height:30)
+        }.frame(minWidth:300)
+            .alert("Oturum", isPresented: Binding(get:{session.problem != nil},set:{if !$0 {session.problem=nil}})){Button("Tamam") {session.problem=nil}} message:{Text(session.problem ?? "")}
+    }
+}
+
+struct MainWindow:View {
+    @ObservedObject var w:Workspace
+    var bar:some View {
+        HStack(spacing:10) {
+            Button {w.sidebar.toggle()} label:{Image(systemName:"sidebar.left")}.help("Kenar çubuğunu göster veya gizle")
+            Button { w.home() } label:{Image(systemName:w.current == nil ? "house.fill":"house")}.help("Bağlantı ekranı")
+            Divider().frame(height:18)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal,showsIndicators:false) {
+                    HStack(spacing:3) {
+                        if w.tabs.isEmpty { Text("Bağlantılar").font(.callout).foregroundStyle(.secondary).padding(.leading,4) }
+                        ForEach(w.tabs){t in SessionTab(tab:t,w:w).id(t.id)}
+                    }.frame(height:34)
+                }.onChange(of:w.current){_,id in if let id {proxy.scrollTo(id)}}
+            }
+            if w.tabs.count > 1 && w.current != nil {
+                Menu {
+                    Button("Tek görünüm"){w.second=nil}
+                    ForEach(w.tabs.filter{$0.id != w.current}) { t in Button(t.spec.title){w.second=t.id} }
+                } label:{Image(systemName:"rectangle.split.2x1")}.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Yan yana görüntüle")
+            }
+            if w.current != nil {
+                Button{w.sheet = .tools} label:{Image(systemName:"wrench.and.screwdriver")}.help("Araçlar")
+            }
+            Button{w.fresh()} label:{Image(systemName:"plus")}.help("Yeni bağlantı")
+        }.buttonStyle(.plain).padding(.horizontal,15).frame(height:44).background(.bar)
+    }
+    var body:some View {
+        HStack(spacing:0) {
+            if w.sidebar { ProfileSidebar(w:w) }
+            VStack(spacing:0){
+                bar
+                Divider()
+                if let t=w.active {
+                    HSplitView {
+                        SessionPanel(session:t,w:w).id(t.id)
+                        if let right=w.aux {SessionPanel(session:right,w:w).id(right.id)}
+                    }
+                } else {ConnectionForm(w:w)}
+            }.frame(maxWidth:.infinity,maxHeight:.infinity)
+        }
+        .frame(minWidth:915,minHeight:615)
+        .sheet(item:$w.sheet){ pane in
+            if pane == .tools {
+                UtilitiesPane(profile:w.toolsProfile,run:w.run).frame(width:650,height:535)
+            } else {
+                Extras(w:w,pane:pane).frame(width:620,height:520)
+            }
+        }
+        .alert("BuTTY",isPresented:Binding(get:{w.message != nil},set:{if !$0 {w.message=nil}})) {
+            Button("Tamam"){ w.message=nil }
+        } message: { Text(w.message ?? "") }
+    }
+}
