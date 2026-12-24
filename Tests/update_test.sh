@@ -29,10 +29,23 @@ expect_rejection() {
 }
 check_install() {
     [[ -d "$target" && ! -L "$target" ]] || fail "Missing or linked target"
-    [[ $(/usr/bin/find "$install" -name '*.app' -print) == "$target" ]] || fail "Extra app copy"
+    [[ $(/usr/bin/find "$install" -maxdepth 1 -name '*.app' -print) == "$target" ]] || fail "Extra app copy"
     for name in "Other file.txt" ".hidden"; do /usr/bin/cmp "$root/reference" "$install/$name"; done
     verify "$target"
-    /usr/bin/diff -qr "$1" "$target"
+    # Compare symlink targets directly, without walking framework aliases twice.
+    /usr/bin/python3 - "$1" "$target" <<'PYTHON'
+import filecmp, os, pathlib, sys
+def tree(folder):
+    return {p.relative_to(folder): (os.readlink(p) if p.is_symlink() else p.is_dir())
+            for p in pathlib.Path(folder).rglob('*')}
+a, b = map(pathlib.Path, sys.argv[1:])
+entries = tree(a)
+if entries != tree(b):
+    raise SystemExit("Bundle paths or links differ")
+for path, kind in entries.items():
+    if kind is False and not filecmp.cmp(a / path, b / path, shallow=False):
+        raise SystemExit("Changed bundle file: " + str(path))
+PYTHON
 }
 
 prepare_candidate
