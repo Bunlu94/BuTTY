@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>BuTTY</title>
+    <sparkle:bundleIdentifier>app.butty.mac</sparkle:bundleIdentifier>
+    <item>
+      <title>BuTTY 0.4.1</title>
+      <pubDate>Thu, 24 Dec 2026 11:57:11 GMT</pubDate>
+      <sparkle:version>7</sparkle:version>
+      <sparkle:shortVersionString>0.4.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="plain-text">BuTTY 0.4.1 · Stability fixes
+
+• SCP, SFTP and Rlogin now ask for a missing destination username before connecting. The SFTP proxy setting selects the correct client.
+• Copy All and Export keep long commands intact. Reset Terminal preserves normal scrollback.
+• Serial disconnects and Raw/Telnet TCP resets leave the last output visible with “Only on clean exit”.
+
+BuTTY 0.4.1 · Kararlılık düzeltmeleri
+
+• SCP, SFTP ve Rlogin bağlantılarında kullanıcı adı boşsa bağlantıdan önce sorulur. SFTP için proxy ekranında doğru istemci seçilir.
+• Copy All ve Export uzun komutları bölmez. Reset Terminal normal terminal geçmişini korur.
+• “Only on clean exit” seçiliyken seri bağlantı koparsa veya Raw/Telnet bağlantısı TCP reset ile kesilirse son çıktı görünür kalır.</description>
+      <enclosure url="https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.zip" type="application/octet-stream" length="4650161" sparkle:edSignature="yt0mI7+xWkedbV+rvh4O1Bsjyjni25Ayf4kWZiLDNu5JyZgzdPZsc66uunfyPjoJ78jBwlDzGv48QIeei8SgAQ=="></enclosure>
+    </item>
+  </channel>
+</rss><!-- sparkle-signatures:
+edSignature: 3sERSYqBU2Y+i1063Nf7n6l+tJSjSqZ3wuhTdYqRbX7VrCwIBBvSWi+o5CtvbEQXJGZIQdkc0lDvKmd1XgwEDg==
+length: 1961
+-->
