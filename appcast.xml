@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>BuTTY</title>
+    <sparkle:bundleIdentifier>app.butty.mac</sparkle:bundleIdentifier>
+    <item>
+      <title>BuTTY 0.4.0</title>
+      <pubDate>Thu, 24 Dec 2026 08:59:18 GMT</pubDate>
+      <sparkle:version>6</sparkle:version>
+      <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="plain-text">BuTTY 0.4.0 checks daily for signed updates. You choose when to install. Active sessions and file transfers finish before restart. Use BuTTY → Check for Updates… to check now.
+
+BuTTY 0.4.0 imzalı güncellemeleri her gün kontrol eder. Kurulum için onayını bekler. Oturumlar ve dosya aktarımları bitmeden yeniden başlamaz. Elle kontrol için BuTTY → Check for Updates… seçeneğini kullan.</description>
+      <enclosure url="https://github.com/Bunlu94/BuTTY/releases/download/v0.4.0/BuTTY-0.4.0-macOS-arm64.zip" type="application/octet-stream" length="4650564" sparkle:edSignature="Ncr8kF3Kx/FBKcxGnKt5xMn/R3ZuFKJNyC5iSc6lRUYRf1PilDZZeoCaIgbTWId0UklVQ0IDu41d5hEsFPrOBQ=="></enclosure>
+    </item>
+  </channel>
+</rss><!-- sparkle-signatures:
+edSignature: UG+HYe9nALmKhkSOi8DLAcAXwMxWNNJyJH1VXxba06uH0nA/bDneSaMaXdlJnzcyMulJ6eZXce2ag7af+k/sBQ==
+length: 1548
+-->
