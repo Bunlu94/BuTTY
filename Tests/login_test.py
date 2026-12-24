@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local PTY tests for butty-login. The only executed backend is a stub."""
+"""PTY tests with stub PuTTY clients and a local OpenSSH transfer transport stub."""
 import json
 import os
 from pathlib import Path
@@ -44,6 +44,20 @@ class LoginTests(unittest.TestCase):
             'import json, sys\n'
             'print("ARGS=" + json.dumps(sys.argv[1:]))\n')
         cls.plink.chmod(0o755)
+        for client in ('psftp', 'pscp'):
+            sibling = cls.binary.with_name(client)
+            sibling.write_text(
+                f'#!{sys.executable}\n'
+                'import json, sys\n'
+                f'print("{client} ARGS=" + json.dumps(sys.argv[1:]))\n')
+            sibling.chmod(0o755)
+        cls.transport = cls.root / 'stub-ssh'
+        cls.transport.write_text(
+            f'#!{sys.executable}\n'
+            'import json, sys\n'
+            'print("TRANSPORT=" + json.dumps(sys.argv[1:]), file=sys.stderr)\n'
+            'sys.exit(1)\n')
+        cls.transport.chmod(0o755)
         cls.alias = cls.root / 'alias'
         cls.alias.symlink_to(cls.binary)
         decoy = cls.root / 'plink'
@@ -54,12 +68,12 @@ class LoginTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.work.cleanup()
 
-    def check_prompt(self, *chunks, client='plink'):
+    def check_prompt(self, *chunks, client='plink', options=OPTIONS):
         master, slave = pty.openpty()
         try:
             before = tty_state(slave)
             env = {'HOME': str(self.root), 'PATH': str(self.root), 'TMPDIR': str(self.root)}
-            with subprocess.Popen([str(self.alias), client, *OPTIONS], stdin=slave,
+            with subprocess.Popen([str(self.alias), client, *options], stdin=slave,
                                   stdout=slave, stderr=slave, cwd=self.root, env=env) as proc:
                 try:
                     output = b''
@@ -106,6 +120,41 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertEqual(json.loads(output.split(b'ARGS=', 1)[1]), ['-l', 'test1'] + OPTIONS)
 
+    def test_putty_transfer_and_rlogin(self):
+        for client, options in (
+                ('psftp', ['-2', '-P', '2222', '-i', '/key with spaces.ppk', 'host.invalid']),
+                ('pscp', ['-ssh', '-2', '-scp', '/local file', 'host.invalid:/dest']),
+                ('pscp', ['-ssh', '-2', '-sftp', '[2001:db8::1]:/src', '/local dir']),
+                ('plink', ['-rlogin', '-P', '513', 'host.invalid'])):
+            with self.subTest(client=client, options=options):
+                code, output = self.check_prompt(b'2ops+lab\r', client=client, options=options)
+                self.assertEqual(code, 0, output)
+                if client != 'plink':
+                    self.assertIn(client.encode() + b' ARGS=', output)
+                self.assertEqual(json.loads(output.split(b'ARGS=', 1)[1]), ['-l', '2ops+lab'] + options)
+                code, output = self.check_prompt(b'\x03', client=client, options=options)
+                self.assertNotEqual(code, 0)
+                self.assertNotIn(b'ARGS=', output)
+
+    def test_openssh_transfer_username(self):
+        # Exercise the real scp and sftp option parsers. No network or authentication:
+        # -S selects a temporary SSH stub which reports argv and exits with an error.
+        for client, args in (
+                ('sftp', ['--', '[2001:db8::1]']),
+                ('scp', ['-O', '--', str(self.transport), 'host.invalid:/dest']),
+                ('scp', ['--', 'host.invalid:/src', str(self.root)])):
+            with self.subTest(client=client, args=args):
+                opts = ['-S', str(self.transport), '-F', '/dev/null'] + args
+                code, output = self.check_prompt(b'2ops+lab\r', client=client, options=opts)
+                self.assertNotEqual(code, 0, output)
+                self.assertIn(b'TRANSPORT=', output)
+                ssh_args = json.loads(output.split(b'TRANSPORT=', 1)[1].splitlines()[0])
+                self.assertIn('User=2ops+lab', ssh_args)
+                self.assertNotIn('-l', ssh_args)
+                code, output = self.check_prompt(b'\r', client=client, options=opts)
+                self.assertNotEqual(code, 0)
+                self.assertNotIn(b'TRANSPORT=', output)
+
     def test_invalid_and_cancelled(self):
         for text in (b'\r', b'-root\n', b'x' * 256 + b'\n', b'user\x00x\n',
                      b'two words\n', b'bad\x1b[2m\n', b'user@host\n', b'name;\n',
@@ -123,7 +172,7 @@ class LoginTests(unittest.TestCase):
             self.assertNotIn(b'extra', output)
 
     def test_unknown_client_and_no_tty(self):
-        for client in ('../plink', 'plink', 'openssh'):
+        for client in ('../plink', 'plink', 'openssh', 'psftp', 'pscp', 'sftp', 'scp'):
             result = subprocess.run([str(self.binary), client, *OPTIONS], input=b'alice\n',
                                     capture_output=True, timeout=4)
             self.assertNotEqual(result.returncode, 0)

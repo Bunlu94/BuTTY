@@ -79,7 +79,7 @@ def tty_mode(fd):
     return state
 
 
-def console_test(exe, mode):
+def console_test(exe, mode, reset=False):
     with listener() as (server, port):
         master, slave = pty.openpty()
         try:
@@ -91,7 +91,13 @@ def console_test(exe, mode):
                     check(addr[0] == HOST, "unexpected peer")
                     conn.settimeout(TIMEOUT)
                     peer = conn.fileno()
-                    if mode == "raw":
+                    if reset:
+                        conn.sendall(b"last line")
+                        receive(master, b"last line", mode + " output before RST")
+                        conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                        conn.close()
+                        check(proc.wait(timeout=TIMEOUT) == 1, f"{mode}: TCP reset counted as clean exit")
+                    elif mode == "raw":
                         # Byte-for-byte delivery including bytes with special meaning to Telnet.
                         packet = bytes(range(256)) * 32
                         conn.sendall(packet)
@@ -112,13 +118,15 @@ def console_test(exe, mode):
                         os.write(master, b"hello\r\xff")
                         receive(peer, b"hello\r\n\xff\xff", "Telnet send")
                         os.write(master, b"\x1dq")
-                    check(proc.wait(timeout=TIMEOUT) == 0, f"{mode}: nonzero exit")
-                    check(conn.recv(1) == b"", f"{mode}: client did not close cleanly")
+                    if not reset:
+                        check(proc.wait(timeout=TIMEOUT) == 0, f"{mode}: nonzero exit")
+                        check(conn.recv(1) == b"", f"{mode}: client did not close cleanly")
                 check(tty_mode(slave) == original, f"{mode}: local terminal not restored")
         finally:
             os.close(master)
             os.close(slave)
-    print(f"PASS {mode} TCP over loopback, PTY and clean shutdown", flush=True)
+    outcome = "reset detected" if reset else "clean shutdown"
+    print(f"PASS {mode} TCP over loopback, PTY and {outcome}", flush=True)
 
 
 def client_banner(conn, mode):
@@ -234,6 +242,7 @@ if __name__ == "__main__":
     plink = Path(sys.argv[2]).resolve(strict=True) if len(sys.argv) == 3 else helper.with_name("plink")
     for protocol in ("raw", "telnet"):
         console_test(helper, protocol)
+        console_test(helper, protocol, reset=True)
     if plink.is_file():
         parallel_login_test(helper.with_name("butty-login"))
         ssh_test(plink,"plink")
