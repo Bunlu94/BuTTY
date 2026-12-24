@@ -1,0 +1,59 @@
+name: Verify BuTTY 0.4.1 candidate
+on:
+  push:
+    branches: [check-041-550f0ee]
+    paths: [.github/workflows/verify-041.yml]
+permissions: {}
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - name: Check exact source and signed fixture
+        run: |
+          set -euo pipefail
+          git clone --quiet --single-branch --branch check-041-550f0ee --depth=4 https://github.com/Bunlu94/BuTTY.git candidate
+          cd candidate
+          git show "$GITHUB_SHA:Tests/appcast.xml" > ../candidate.xml
+          echo '8bcbc008a9588cb9ebdbedace70c33474d01064af52070adbbefe190dfb091c8  ../candidate.xml' | shasum -a 256 -c -
+          git checkout --detach 550f0ee73ec2392e75200f07213b1669be4a21e5
+          test "$(git rev-parse HEAD^{tree})" = 28a26c3aa35f4d9fda0e720669f9eace89463324
+          for x in /Applications/Xcode_27*.app; do
+            if [[ -d "$x" ]]; then echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"; break; fi
+          done
+      - name: Build on ARM64 with verified PuTTY tools from the previous release
+        run: |
+          set -euo pipefail
+          cd candidate
+          swiftc --version
+          curl --fail --silent --show-error --location --retry 3 -o ../previous.zip https://github.com/Bunlu94/BuTTY/releases/download/v0.4.0/BuTTY-0.4.0-macOS-arm64.zip
+          echo '56c2fb11e700664aa49eee0ecc4bc92553601b21e219a08463f97ae6bd152849  ../previous.zip' | shasum -a 256 -c -
+          mkdir -p .build/putty
+          for tool in plink pscp psftp puttygen; do
+            unzip -p ../previous.zip "BuTTY.app/Contents/MacOS/$tool" > ".build/putty/$tool"
+            chmod +x ".build/putty/$tool"
+            codesign --verify --strict ".build/putty/$tool"
+          done
+          unzip -p ../previous.zip BuTTY.app/Contents/Resources/PuTTY-LICENSE.txt > .build/putty/LICENCE
+          bash build.sh
+      - name: Run full suite including TCP resets and parallel SSH
+        working-directory: candidate
+        run: bash test.sh
+      - name: Test the actual signed XML with Sparkle using the independent runner build
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          app="$stage/BuTTY.app"
+          mkdir -p "$stage/home/Library/Preferences" "$stage/feed"
+          ditto -x -k dist/BuTTY-macOS-arm64.zip "$stage"
+          plist="$app/Contents/Info.plist"
+          build=$(plutil -extract CFBundleVersion raw "$plist")
+          test "$build" = 7
+          asset=https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.zip
+          cp ../candidate.xml "$stage/feed/appcast.xml"
+          sed -n '/^if .*!= --live /,$p' Tests/feed_test.sh > "$stage/probes.sh"
+          grep -q 'probe .* invalid' "$stage/probes.sh"
+          source "$stage/probes.sh"
+          kill "$server"
