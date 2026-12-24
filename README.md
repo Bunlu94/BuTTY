@@ -2,7 +2,7 @@
 
 **A native macOS terminal for network engineers who miss the PuTTY workflow.**
 
-[Turkish guide / Türkçe rehber](README.tr.md) · **0.4.0** · Experimental · Apple Silicon · macOS 14+
+[Turkish guide / Türkçe rehber](README.tr.md) · **0.4.1** · Experimental · Apple Silicon · macOS 14+
 
 Enter an IP address, choose **SSH**, and click **Open**. BuTTY asks for your username in the terminal. If a switch is still on the bench, choose **Serial** instead, select your USB console cable, and set the baud rate.
 
@@ -10,11 +10,18 @@ You can keep the serial console open while you test the management IP over SSH. 
 
 ## Install and update
 
-[Download BuTTY 0.4.0 for Apple Silicon](https://github.com/Bunlu94/BuTTY/releases/download/v0.4.0/BuTTY-0.4.0-macOS-arm64.dmg). Open the disk image and drag BuTTY to Applications. If you already have 0.3.1, quit it and replace the existing app in the same folder once. Eject the image before opening BuTTY. This experimental build is ad hoc signed and has no Apple notarization. macOS may block first launch. [Apple’s guidance](https://support.apple.com/en-us/102445) explains the warning.
+[Download BuTTY 0.4.1 for Apple Silicon](https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.dmg). Open the disk image and drag BuTTY to Applications. If you already have 0.3.1, quit it and replace the existing app in the same folder once. Eject the image before opening BuTTY. This experimental build is ad hoc signed and has no Apple notarization. macOS may block first launch. [Apple’s guidance](https://support.apple.com/en-us/102445) explains the warning.
 
 From 0.4.0 onward, BuTTY checks GitHub for a signed feed daily while running. Use **BuTTY → Check for Updates…** at any time, or toggle **Automatically Check for Updates** in the same menu. Review the release notes and choose whether to install. A restart waits for all sessions and transfers to finish. Profiles and preferences stay in place. This feed includes the project's experimental releases selected by the maintainer.
 
 The feed and update archive each require a valid signature. GitHub receives the update request. No connection profiles, hostnames from your sessions or terminal content are sent to the update service.
+
+## Changes in 0.4.1
+
+- **Usernames.** SSH, SFTP, SCP and Rlogin ask for the destination username with `login as:` when it is blank. Type the name and press Return, or press Control-C to cancel before the client starts. An explicit username still connects directly. Legacy SCP remains available.
+- **SFTP.** **Use OpenSSH** on the Proxy page switches the SFTP client independently of the SSH selection. Convert a PPK key to OpenSSH format before using ProxyJump.
+- **Terminal output.** **Copy All to Clipboard** and **Export Terminal Output** join lines wrapped by the terminal and preserve line breaks from the device. **Reset Terminal** resets terminal modes while keeping the normal screen history. Use **Clear Scrollback** to discard history.
+- **Disconnects.** With **Only on clean exit**, an unexpected serial disconnect or a TCP reset in Raw or Telnet leaves the tab open with a diagnostic and the last received output.
 
 ## Connect to a device
 
