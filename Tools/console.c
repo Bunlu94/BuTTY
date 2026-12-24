@@ -168,13 +168,14 @@ static void put(struct buffer *b, unsigned char ch) {
 }
 static void status(const char *message) { while (*message) put(&out, (unsigned char)*message++); }
 static bool pending(struct buffer *b) { return b->end != b->start; }
-static void flush_to(struct buffer *b, int dest) {
-    if (!pending(b)) return;
+static int flush_to(struct buffer *b, int dest) {
+    if (!pending(b)) return 0;
     ssize_t n = write(dest, b->bytes + b->start, b->end - b->start);
     if (n > 0) {
         b->start += n;
         if (b->start == b->end) b->start = b->end = 0;
-    } else if (n < 0 && errno != EAGAIN && errno != EINTR) fail("Veri gönderilemedi.");
+    } else if (n < 0 && errno != EAGAIN && errno != EINTR) return errno;
+    return 0;
 }
 
 enum { TN_SE=240, TN_BREAK=243, TN_SB=250, TN_WILL=251, TN_WONT=252, TN_DO=253, TN_DONT=254, TN_IAC=255 };
@@ -267,51 +268,70 @@ static void keyboard(unsigned char c, bool *showed_help) {
     previous_cr = false;
     encoded(c);
 }
-static ssize_t read_chunk(int fd, unsigned char *data) {
-    ssize_t n = read(fd,data,CHUNK);
-    if (n < 0 && errno != EAGAIN && errno != EINTR) {
-        if (errno == EIO || errno == ECONNRESET) return 0;
-        fail("Bağlantı okunamadı.");
-    }
-    return n;
+/* End-of-file on a serial device means it went away. TCP FIN is a normal
+   close unless the socket has a pending error. Read data before SO_ERROR,
+   since retrieving SO_ERROR consumes the error on some platforms. */
+static int peer_end(short events) {
+    if (transport == SERIAL) return ENXIO;
+    int error = 0;
+    socklen_t len = sizeof error;
+    if (getsockopt(peer, SOL_SOCKET, SO_ERROR, &error, &len) < 0) return errno;
+    if (!error && (events & POLLERR)) return EIO;
+    return error;
 }
-static void relay(void) {
+static int relay(void) {
     unsigned char data[CHUNK];
     bool eof = false;
+    int error = 0;
     while (!stopping && (!eof || pending(&out))) {
-        if (resized && space(&wire) >= 16) {
+        if (!eof && resized && space(&wire) >= 16) {
             resized = 0;
             if (transport == TELNET && local_opts[TN_NAWS]) send_size();
         }
-        bool can_read = !eof && space(&wire) >= 10*CHUNK && space(&out) >= 2*CHUNK;
+        bool room = !eof && space(&out) >= 2*CHUNK;
+        bool can_read = room && space(&wire) >= 10*CHUNK;
         struct pollfd f[] = {
             {can_read ? STDIN_FILENO : -1, POLLIN, 0},
             {pending(&out) ? STDOUT_FILENO : -1, POLLOUT, 0},
-            {(!eof && (can_read || pending(&wire))) ? peer : -1,
+            {room ? peer : -1,
                 (short)((can_read ? POLLIN : 0) | (pending(&wire) ? POLLOUT : 0)), 0}
         };
         int r = poll(f, 3, 1000);
         if (r < 0) { if (errno == EINTR) continue; fail("Bağlantı izlenemedi."); }
         if (f[1].revents & (POLLHUP|POLLERR|POLLNVAL)) break;
-        if (f[1].revents & POLLOUT) flush_to(&out, STDOUT_FILENO);
-        if (f[2].revents & POLLNVAL) break;
+        if ((f[1].revents & POLLOUT) && flush_to(&out, STDOUT_FILENO))
+            fail("Terminale yazılamadı.");
+        if (f[2].revents & POLLNVAL) { error = EBADF; eof = true; continue; }
         if (f[2].revents & (POLLIN|POLLHUP|POLLERR)) {
-            if (!can_read) { eof = true; continue; }
-            ssize_t n = read_chunk(peer, data);
-            if (!n || (n < 0 && (f[2].revents & (POLLHUP|POLLERR)))) { eof = true; continue; }
+            // HUP/ERR can arrive while the outbound queue is full. Drain any
+            // remaining input before reporting the disconnect to the PTY.
+            if (!can_read) wire.start = wire.end = 0;
+            ssize_t n = read(peer, data, CHUNK);
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0 && errno == EAGAIN && !(f[2].revents & (POLLHUP|POLLERR))) continue;
+            if (n <= 0) {
+                error = n < 0 && errno != EAGAIN ? errno : peer_end(f[2].revents);
+                eof = true;
+                continue;
+            }
             for (ssize_t i=0; i<n; ++i) {
                 if (transport == TELNET) receive_telnet(data[i]); else put(&out,data[i]);
             }
         }
-        if (f[2].revents & POLLOUT) flush_to(&wire, peer);
+        if (f[2].revents & POLLOUT) {
+            error = flush_to(&wire, peer);
+            if (error) { eof = true; continue; }
+        }
         if (f[0].revents & (POLLHUP|POLLERR|POLLNVAL)) break;
         if (f[0].revents & POLLIN) {
-            ssize_t n = read_chunk(STDIN_FILENO,data);
-            if (!n) break;
+            ssize_t n = read(STDIN_FILENO, data, CHUNK);
+            if (!n || (n < 0 && (errno == EIO || errno == ECONNRESET))) break;
+            if (n < 0 && errno != EAGAIN && errno != EINTR) fail("Terminal okunamadı.");
             bool showed_help = false;
             for (ssize_t i=0; i<n && !stopping; ++i) keyboard(data[i], &showed_help);
         }
     }
+    return error;
 }
 int main(int argc, char **argv) {
     if (argc == 8 && !strcmp(argv[1], "serial")) transport = SERIAL;
@@ -337,7 +357,16 @@ int main(int argc, char **argv) {
     original_flags = fcntl(STDOUT_FILENO, F_GETFL);
     if (original_flags < 0 || fcntl(STDOUT_FILENO, F_SETFL, original_flags | O_NONBLOCK) < 0)
         fail("Terminal çıkışı ayarlanamadı.");
-    relay();
+    int error = relay();
+    // The terminal descriptors may share O_NONBLOCK. Restore blocking output
+    // before printing the final diagnostic after a large response.
+    fcntl(STDOUT_FILENO, F_SETFL, original_flags);
+    if (error) {
+        errno = error;
+        if (transport == SERIAL) fail("Seri bağlantı kesildi. Kabloyu ve seri portu kontrol edin.");
+        if (error == ECONNRESET) fail("Bağlantı uzak uç tarafından sıfırlandı.");
+        fail("Ağ bağlantısı kesildi.");
+    }
     if (!stopping) fprintf(stderr,"\r\n[BuTTY] Bağlantı kapandı.\r\n");
     return 0;
 }
