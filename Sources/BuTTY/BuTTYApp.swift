@@ -4,8 +4,14 @@ import SwiftTerm
 
 @MainActor final class Lifecycle: NSObject,NSApplicationDelegate {
     let w = Workspace()
+    lazy var updates = BuTTYUpdates(workspace: w)
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        updates.start()
+    }
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
-        let count=w.tabs.filter{ $0.started && !$0.ended }.count
+        let count=w.runningSessions
+        if count > 0 && updates.relaunching { return .terminateCancel }
         if count>0 && !w.confirm("BuTTY kapatılsın mı?","\(count) açık oturum sonlanacak.",action:"Çık") {return .terminateCancel}
         w.tabs.forEach{$0.close()}
         return .terminateNow
@@ -14,7 +20,17 @@ import SwiftTerm
 }
 struct Shortcuts:Commands {
     @ObservedObject var w:Workspace
+    @ObservedObject var updates: BuTTYUpdates
     var body:some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { updates.check() }
+                .disabled(!updates.canCheck)
+            Toggle("Automatically Check for Updates",
+                   isOn: Binding(get: { updates.automatic }, set: { updates.setAutomatic($0) }))
+            if updates.waiting {
+                Text("Update waiting for active sessions to finish")
+            }
+        }
         CommandGroup(replacing:.newItem) {
             Button("New Session…"){w.fresh()}.keyboardShortcut("n")
             Button("Change Settings…"){w.home(w.commandTarget?.spec.profile)}.keyboardShortcut("k")
@@ -57,6 +73,6 @@ struct Shortcuts:Commands {
         Window("BuTTY Configuration",id:"workspace") {
             MainWindow(w:delegate.w).tint(.ocean)
         }.defaultSize(width:633,height:504).windowResizability(.contentMinSize)
-            .commands {Shortcuts(w:delegate.w)}
+            .commands {Shortcuts(w:delegate.w, updates:delegate.updates)}
     }
 }
