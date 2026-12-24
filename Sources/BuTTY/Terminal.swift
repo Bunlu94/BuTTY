@@ -10,6 +10,42 @@ struct RunSpec {
     let profile: Profile?
 }
 
+enum TerminalHistory {
+    // Feed the emulator locally. DECSTR resets modes without discarding the
+    // normal buffer like RIS does. Also leave full-screen and mouse modes.
+    static func resetSequence(alternate: Bool) -> String {
+        let normal = alternate ? "\u{1B}[?1049l" : ""
+        return normal + "\u{1B}[?1000;1004;1006;2004;2026l\u{1B}[!p"
+    }
+
+    static func text(snapshot: (TerminalContentRegion) -> TerminalContentSnapshot?) -> String? {
+        // An empty range gives the first retained absolute row without copying
+        // millions of styled cells for a large scrollback. Read bounded slices.
+        guard let bounds = snapshot(.rows(0..<0)) else { return nil }
+        let first = bounds.capturedRange.lowerBound
+        let end = bounds.liveTopRow + bounds.dimensions.rows
+        var output = ""
+        var pendingBreaks = 0
+        for start in stride(from: first, to: end, by: 256) {
+            let range = start..<min(end, start + 256)
+            guard let chunk = snapshot(.rows(range)), chunk.capturedRange == range,
+                  chunk.bufferKind == bounds.bufferKind, chunk.dimensions == bounds.dimensions,
+                  chunk.liveTopRow == bounds.liveTopRow else { return nil }
+            for row in chunk.rows {
+                if row.absoluteRow != first && !row.isWrapped { pendingBreaks += 1 }
+                let text = row.text
+                // Preserve real blank lines, but omit unused rows below the prompt.
+                if !text.isEmpty || row.absoluteRow == chunk.cursorRow {
+                    output += String(repeating: "\n", count: pendingBreaks)
+                    pendingBreaks = 0
+                    output += text
+                }
+            }
+        }
+        return output
+    }
+}
+
 final class Capture: @unchecked Sendable {
     static var folder: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/BuTTY", isDirectory: true) }
     let path: URL
@@ -246,15 +282,24 @@ private final class BellOverload: @unchecked Sendable {
         item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
         view.performFindPanelAction(item)
     }
+    func resetTerminal() {
+        let alternate = view.terminalInputStateSnapshot()?.isAlternateBuffer == true
+        view.feed(text: TerminalHistory.resetSequence(alternate: alternate))
+    }
+    private func outputText() -> String? {
+        let content = TerminalHistory.text { view.terminalContentSnapshot(region: $0) }
+        if content == nil { problem = "Terminal output changed during capture. Please try again." }
+        return content
+    }
     func copyAll() {
-        let content=String(decoding:view.getBufferAsData(),as:UTF8.self)
+        guard let content = outputText() else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(content,forType:.string)
     }
     func exportText() {
         let panel = NSSavePanel(); panel.nameFieldStringValue="BuTTY.txt"
-        if panel.runModal() == .OK, let url = panel.url {
-            do { try view.getBufferAsData().write(to:url,options:.atomic) }
+        if panel.runModal() == .OK, let url = panel.url, let content = outputText() {
+            do { try content.write(to: url, atomically: true, encoding: .utf8) }
             catch { problem=error.localizedDescription }
         }
     }
