@@ -1,10 +1,18 @@
 # BuTTY
 
-**0.3.1 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
+**0.4.0 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
 
 BuTTY, Windows’ta PuTTY kullanan ağ yöneticileri için bağımsız bir macOS terminal uygulamasıdır. Klasik **Session** ekranından SSH veya seri konsol bağlantısı açabilirsin. Ayarların büyük bölümü İngilizce, ek araçlar ve bazı uyarılar Türkçedir.
 
 Yeni kurulumlarda terminal yazısı **14 punto** ile başlar. Daha önce seçtiğin boyut korunur. Değiştirmek için **Window → Appearance → Font settings** bölümünü aç.
+
+## Kurulum ve otomatik güncellemeler
+
+[BuTTY 0.4.0’ı indir](https://github.com/Bunlu94/BuTTY/releases/download/v0.4.0/BuTTY-0.4.0-macOS-arm64.dmg). DMG’yi aç, BuTTY’yi Uygulamalar klasörüne sürükle ve disk görüntüsünü çıkar. 0.3.1 kullanıyorsan eski uygulamadan çıkıp aynı konumdaki kopyanın üzerine bir kez elle kur. Bu deneysel sürüm Apple noter onayı taşımadığı için macOS ilk açılışı engelleyebilir. [Apple’ın açıklamasına bak](https://support.apple.com/tr-tr/102445).
+
+0.4.0’dan itibaren BuTTY açıkken her gün GitHub’daki imzalı sürüm listesini denetler. **BuTTY → Check for Updates…** ile hemen kontrol edebilir, **Automatically Check for Updates** ile günlük denetimi açıp kapatabilirsin. Projenin dağıtıma açılan deneme sürümleri de bu listede yer alır.
+
+Sürüm notlarını inceleyip kuruluma onay verdiğinde BuTTY güncelleme paketinin imzasını doğrular. Oturumlar ve dosya aktarımları bitene kadar yeniden başlamayı erteler. Kayıtlı profillerin ve yazı boyutu gibi tercihlerin korunur. Denetim sırasında GitHub’a bağlantı profillerin veya terminal içeriğin gönderilmez.
 
 ## Hızlı başlangıç
 
@@ -63,7 +71,7 @@ bash test.sh
 
 Derleme çıktısı `dist/BuTTY-macOS-arm64.zip` dosyasıdır. İlk kurulumda arşivi kullanacağın klasöre çıkar. Derleme ve testler geçici uygulama kopyalarını işlem bittiğinde kaldırır. Bu sürüm yerel olarak ad hoc imzalanır ve Apple noter onayı taşımaz. macOS güvenlik ayarlarını değiştirmeden kendi Mac’inde derle.
 
-## Mevcut kurulumu güncelleme
+## Kaynak koddan mevcut kurulumu güncelleme
 
 Bu Mac’te BuTTY, proje dizininin yanındaki **Uygulamalar** klasöründedir. Oturumlarını bitirip BuTTY’den çıktıktan sonra proje dizininde şu komutu çalıştır.
 

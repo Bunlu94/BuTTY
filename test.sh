@@ -18,6 +18,16 @@ bin="$app/Contents/MacOS"
 /usr/bin/cmp .build/PuTTY.icns "$app/Contents/Resources/PuTTY.icns"
 /usr/bin/cmp Licenses/PuTTY.txt "$app/Contents/Resources/PuTTY-LICENSE.txt"
 echo "PASS: PuTTY app icon and licence"
+/usr/bin/cmp .build/sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE.txt"
+sources=()
+for file in Sources/BuTTY/*.swift; do
+    [[ "$file" == */BuTTYApp.swift ]] || sources+=("$file")
+done
+/usr/bin/swiftc -swift-version 5 -parse-as-library -module-cache-path .build/cache \
+    -I .build -L .build -lSwiftTerm -F .build/sparkle -framework Sparkle \
+    -Xlinker -rpath -Xlinker "$app/Contents/Frameworks" \
+    "${sources[@]}" Tests/UpdateTests.swift -o "$stage/UpdateTests"
+"$stage/UpdateTests" "$app/Contents/Info.plist"
 /bin/bash Tests/update_test.sh "$app"
 if [[ $# == 1 ]]; then exit 0; fi
 compile=(/usr/bin/swiftc -swift-version 5 -module-cache-path .build/cache Sources/BuTTY/Models.swift)
