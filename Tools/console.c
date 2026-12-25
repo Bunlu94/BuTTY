@@ -279,16 +279,34 @@ static int peer_end(short events) {
     if (!error && (events & POLLERR)) return EIO;
     return error;
 }
+static void receive_chunk(const unsigned char *data, ssize_t n) {
+    for (ssize_t i = 0; i < n; ++i) {
+        if (transport == TELNET) receive_telnet(data[i]); else put(&out, data[i]);
+    }
+}
 static int relay(void) {
     unsigned char data[CHUNK];
     bool eof = false;
-    int error = 0;
+    int error = 0, remaining = 0;
     while (!stopping && (!eof || pending(&out))) {
-        if (!eof && resized && space(&wire) >= 16) {
+        if (!eof && !error && resized && space(&wire) >= 16) {
             resized = 0;
             if (transport == TELNET && local_opts[TN_NAWS]) send_size();
         }
         bool room = !eof && space(&out) >= 2*CHUNK;
+        if (error && room) {
+            // A failed send can coexist with unread response data. Read only
+            // the queued bytes, without waiting for FIN or sending Telnet replies.
+            wire.start = wire.end = 0;
+            ssize_t n = read(peer, data, remaining < CHUNK ? remaining : CHUNK);
+            if (n < 0 && errno == EINTR) continue;
+            if (n > 0) {
+                receive_chunk(data, n);
+                remaining -= (int)n;
+            }
+            if (n <= 0 || !remaining) eof = true;
+            continue;
+        }
         bool can_read = room && space(&wire) >= 10*CHUNK;
         struct pollfd f[] = {
             {can_read ? STDIN_FILENO : -1, POLLIN, 0},
@@ -314,13 +332,15 @@ static int relay(void) {
                 eof = true;
                 continue;
             }
-            for (ssize_t i=0; i<n; ++i) {
-                if (transport == TELNET) receive_telnet(data[i]); else put(&out,data[i]);
-            }
+            receive_chunk(data, n);
         }
         if (f[2].revents & POLLOUT) {
             error = flush_to(&wire, peer);
-            if (error) { eof = true; continue; }
+            if (error) {
+                if (transport == SERIAL || ioctl(peer, FIONREAD, &remaining) < 0 || remaining <= 0)
+                    eof = true;
+                continue;
+            }
         }
         if (f[0].revents & (POLLHUP|POLLERR|POLLNVAL)) break;
         if (f[0].revents & POLLIN) {
