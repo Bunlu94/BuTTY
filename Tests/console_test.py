@@ -187,6 +187,44 @@ static ssize_t reset_read(int fd, void *buffer, size_t count) {
                     self.assertTrue(seen.startswith(payload + b"\r\n[BuTTY]"))
                     self.assertEqual(proc.wait(timeout=3), 1)
 
+    def test_write_error_drains_queued_response_without_waiting_for_fin(self):
+        # Pause a peer write until the test has queued the entire response.
+        # A second keystroke releases the write with an injected reset.
+        header = Path(self.work.name) / "write-reset.h"
+        header.write_text("""
+#include <errno.h>
+#include <poll.h>
+#include <unistd.h>
+static ssize_t reset_write(int fd, const void *buffer, size_t count) {
+    if (fd <= STDERR_FILENO) return write(fd, buffer, count);
+    if (write(fd, buffer, count) < 0) return -1;
+    struct pollfd gate = {STDIN_FILENO, POLLIN, 0};
+    errno = poll(&gate, 1, 3000) == 1 ? ECONNRESET : ETIMEDOUT;
+    return -1;
+}
+#define write reset_write
+""")
+        exe = Path(self.work.name) / "write-reset-console"
+        subprocess.run(["/usr/bin/clang", "-Wall", "-Wextra", "-Werror", "-O2", "-DBUTTY_TEST_PTY",
+                        "-include", str(header), str(ROOT / "Tools/console.c"), "-o", str(exe)], check=True)
+        for mode in ("raw", "telnet"):
+            local, remote = socket.socketpair()
+            with self.subTest(mode=mode), local, remote:
+                with self.session(mode, "test.socketpair", str(local.fileno()), executable=exe,
+                                  pass_fds=(local.fileno(),)) as (ui, proc):
+                    local.close()
+                    remote.settimeout(3)
+                    remote.sendall(b"ready")
+                    read_until(ui, b"ready")
+                    os.write(ui, b"k")
+                    self.assertEqual(remote.recv(1), b"k")
+                    payload = b"data" * 1536 + b"last line"
+                    remote.sendall(payload)
+                    os.write(ui, b"x")
+                    seen = read_until(ui, "uzak uç tarafından sıfırlandı".encode())
+                    self.assertTrue(seen.startswith(payload + b"\r\n[BuTTY]"), f"received {len(seen)} bytes")
+                    self.assertEqual(proc.wait(timeout=3), 1)
+
     def test_validations(self):
         for args in [
             ("serial", "/tmp/fake", "9600", "8", "none", "1", "none"),
