@@ -6,28 +6,69 @@ on:
 permissions: {}
 jobs:
   verify:
-    runs-on: macos-26
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26-intel, xcode-27]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 18
     steps:
-      - name: Check exact source and signed fixture
+      - name: Verify source, candidate feed and previous release
+        id: sources
         run: |
           set -euo pipefail
-          git clone --quiet --single-branch --branch check-041-550f0ee --depth=4 https://github.com/Bunlu94/BuTTY.git candidate
+          git clone -q --single-branch --branch butty-0.4.1-stability --depth=2 https://github.com/Bunlu94/BuTTY.git candidate
           cd candidate
+          git checkout --detach fa52f3205638cd96dee265144422e61ebcc0d942
+          test "$(git rev-parse HEAD^{tree})" = 3f168198097ea829fa9d21018ad64765b32b8b97
+          git fetch -q --depth=1 origin "$GITHUB_SHA"
           git show "$GITHUB_SHA:Tests/appcast.xml" > ../candidate.xml
-          echo '8bcbc008a9588cb9ebdbedace70c33474d01064af52070adbbefe190dfb091c8  ../candidate.xml' | shasum -a 256 -c -
-          git checkout --detach 550f0ee73ec2392e75200f07213b1669be4a21e5
-          test "$(git rev-parse HEAD^{tree})" = 28a26c3aa35f4d9fda0e720669f9eace89463324
-          for x in /Applications/Xcode_27*.app; do
-            if [[ -d "$x" ]]; then echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"; break; fi
-          done
-      - name: Build on ARM64 with verified PuTTY tools from the previous release
+          echo '522ac4bd2152f7446980b8dda8e0fb8a19b53cf644615f054582c31f0c1a7c70  ../candidate.xml' | shasum -a 256 -c -
+          curl -fsSL --retry 3 -o ../previous.zip https://github.com/Bunlu94/BuTTY/releases/download/v0.4.0/BuTTY-0.4.0-macOS-arm64.zip
+          echo '56c2fb11e700664aa49eee0ecc4bc92553601b21e219a08463f97ae6bd152849  ../previous.zip' | shasum -a 256 -c -
+          swiftc --version
+      - name: Check signed feed with previous release framework and public key
+        working-directory: candidate
         run: |
           set -euo pipefail
-          cd candidate
-          swiftc --version
-          curl --fail --silent --show-error --location --retry 3 -o ../previous.zip https://github.com/Bunlu94/BuTTY/releases/download/v0.4.0/BuTTY-0.4.0-macOS-arm64.zip
-          echo '56c2fb11e700664aa49eee0ecc4bc92553601b21e219a08463f97ae6bd152849  ../previous.zip' | shasum -a 256 -c -
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          app="$stage/BuTTY.app"
+          mkdir -p "$stage/home/Library/Preferences" "$stage/feed" .build/cache .build/sparkle
+          ditto -x -k ../previous.zip "$stage"
+          codesign --verify --deep --strict "$app"
+          plist="$app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = 6
+          ditto "$app/Contents/Frameworks/Sparkle.framework" .build/sparkle/Sparkle.framework
+          build=7
+          asset=https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.zip
+          cp ../candidate.xml "$stage/feed/appcast.xml"
+          sed -n '/^if .*!= --live /,$p' Tests/feed_test.sh > "$stage/probes.sh"
+          grep -q 'probe .* invalid' "$stage/probes.sh"
+          source "$stage/probes.sh"
+          kill "$server"
+      - name: Test production console over real TCP with native Intel helpers
+        if: ${{ !cancelled() && steps.sources.outcome == 'success' && runner.arch == 'X64' }}
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          mkdir -p .build/native
+          clang -O2 -Wall -Wextra -Werror Tools/console.c -o .build/native/butty-console
+          clang -std=c11 -O2 -Wall -Wextra -Werror Tools/login.c -o .build/native/butty-login
+          python3 Tests/console_test.py
+          python3 Tests/login_test.py .build/native/butty-login
+          python3 Tests/loopback.py .build/native/butty-console
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install putty
+          for tool in plink pscp psftp puttygen; do
+            cp "$(brew --prefix putty)/bin/$tool" .build/native/
+          done
+          .build/native/plink -V
+          python3 Tests/loopback.py .build/native/butty-console .build/native/plink
+      - name: Build from source and run full suite with the shipped ARM64 tools
+        if: ${{ !cancelled() && steps.sources.outcome == 'success' && runner.arch == 'ARM64' }}
+        working-directory: candidate
+        run: |
+          set -euo pipefail
           mkdir -p .build/putty
           for tool in plink pscp psftp puttygen; do
             unzip -p ../previous.zip "BuTTY.app/Contents/MacOS/$tool" > ".build/putty/$tool"
@@ -36,24 +77,4 @@ jobs:
           done
           unzip -p ../previous.zip BuTTY.app/Contents/Resources/PuTTY-LICENSE.txt > .build/putty/LICENCE
           bash build.sh
-      - name: Run full suite including TCP resets and parallel SSH
-        working-directory: candidate
-        run: bash test.sh
-      - name: Test the actual signed XML with Sparkle using the independent runner build
-        working-directory: candidate
-        run: |
-          set -euo pipefail
-          stage=$(mktemp -d)
-          trap 'rm -rf "$stage"' EXIT
-          app="$stage/BuTTY.app"
-          mkdir -p "$stage/home/Library/Preferences" "$stage/feed"
-          ditto -x -k dist/BuTTY-macOS-arm64.zip "$stage"
-          plist="$app/Contents/Info.plist"
-          build=$(plutil -extract CFBundleVersion raw "$plist")
-          test "$build" = 7
-          asset=https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.zip
-          cp ../candidate.xml "$stage/feed/appcast.xml"
-          sed -n '/^if .*!= --live /,$p' Tests/feed_test.sh > "$stage/probes.sh"
-          grep -q 'probe .* invalid' "$stage/probes.sh"
-          source "$stage/probes.sh"
-          kill "$server"
+          bash test.sh
