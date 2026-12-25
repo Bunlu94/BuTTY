@@ -1,6 +1,6 @@
 # BuTTY
 
-**0.4.1 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
+**0.5.0 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
 
 BuTTY, Windows’ta PuTTY kullanan ağ yöneticileri için bağımsız bir macOS terminal uygulamasıdır. Klasik **Session** ekranından SSH veya seri konsol bağlantısı açabilirsin. Ayarların büyük bölümü İngilizce, ek araçlar ve bazı uyarılar Türkçedir.
 
@@ -8,11 +8,19 @@ Yeni kurulumlarda terminal yazısı **14 punto** ile başlar. Daha önce seçti�
 
 ## Kurulum ve otomatik güncellemeler
 
-[BuTTY 0.4.1’i indir](https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.dmg). DMG’yi aç, BuTTY’yi Uygulamalar klasörüne sürükle ve disk görüntüsünü çıkar. 0.3.1 kullanıyorsan eski uygulamadan çıkıp aynı konumdaki kopyanın üzerine bir kez elle kur. Bu deneysel sürüm Apple noter onayı taşımadığı için macOS ilk açılışı engelleyebilir. [Apple’ın açıklamasına bak](https://support.apple.com/tr-tr/102445).
+[BuTTY 0.5.0’i indir](https://github.com/Bunlu94/BuTTY/releases/download/v0.5.0/BuTTY-0.5.0-macOS-arm64.dmg). DMG’yi aç, BuTTY’yi Uygulamalar klasörüne sürükle ve disk görüntüsünü çıkar. 0.3.1 kullanıyorsan eski uygulamadan çıkıp aynı konumdaki kopyanın üzerine bir kez elle kur. Bu deneysel sürüm Apple noter onayı taşımadığı için macOS ilk açılışı engelleyebilir. [Apple’ın açıklamasına bak](https://support.apple.com/tr-tr/102445).
 
 0.4.0’dan itibaren BuTTY açıkken her gün GitHub’daki imzalı sürüm listesini denetler. **BuTTY → Check for Updates…** ile hemen kontrol edebilir, **Automatically Check for Updates** ile günlük denetimi açıp kapatabilirsin. Projenin dağıtıma açılan deneme sürümleri de bu listede yer alır.
 
 Sürüm notlarını inceleyip kuruluma onay verdiğinde BuTTY güncelleme paketinin imzasını doğrular. Oturumlar ve dosya aktarımları bitene kadar yeniden başlamayı erteler. Kayıtlı profillerin ve yazı boyutu gibi tercihlerin korunur. Denetim sırasında GitHub’a bağlantı profillerin veya terminal içeriğin gönderilmez.
+
+## 0.5.0 ile gelenler
+
+- **Profil ayarları.** Her profil için yazı tipi, renkler, klavye davranışı ve geçmiş uzunluğunu ayrı kaydedebilirsin. Mevcut profiller sen değiştirene kadar uygulama ayarlarını kullanır. Genel ayarları **⌘,** ile açabilirsin.
+- **Canlı düzenleme.** İlgili sekmede **⌘K** ile ayarları açıp **Apply** düğmesine bas. Değişikliği profilde de tutmak için **Also save** seçeneğini işaretle. **Use App Defaults** ile genel ayarlara dönebilirsin. Bölgesel gösterge karakterlerinin genişliği yeni terminalde değişir.
+- **Restart Session** sonlanan bağlantıyı aynı sekmede yeniden açar. Terminal geçmişi ve yan yana görünüm korunur. Normal çıkışlarda da sekmenin kalması için **Close window on exit** altında **Never** seç.
+- **Session → Event Log** her sekmede son 256 olayı bellekte tutar. Çıkış kodunu ve istemci mesajlarından tespit edilebilen olası kopma nedenini gösterir. Terminal içeriğini kaydetmek için ayrı bir kayıt seçeneği bulunur.
+- **Connection** bölümünde Plink, PSFTP ve OpenSSH için keepalive aralığını saniye cinsinden belirleyebilirsin. 0 değeri özelliği kapatır. Plink ve PSFTP her oturum için ayrı bir geçici ayar dosyası kullanır. Mevcut PuTTY sunucu anahtarları korunur.
 
 ## 0.4.1 sürümündeki düzeltmeler
 
@@ -37,7 +45,7 @@ Sürüm notlarını inceleyip kuruluma onay verdiğinde BuTTY güncelleme paketi
 | İşlem | Kısayol |
 | --- | --- |
 | Yeni bağlantı | ⌘N |
-| Bağlantı ayarları | ⌘K |
+| Açık sekmenin terminal ayarları | ⌘K |
 | Seri bağlantı | ⌥⌘S |
 | Profili kaydet | ⌘S |
 | Yerel terminal | ⌘T |
@@ -58,7 +66,7 @@ Terminalde metin seçmek kopyalar, sağ tıklamak yapıştırır. **Window → S
 | SSH ve Rlogin | PuTTY Plink 0.85. SSH için OpenSSH de seçilebilir. |
 | SSH anahtarları | **Connection → SSH → Auth → Credentials**. PPK dosyaları PuTTY araçlarını seçer. PuTTYgen iki yönde OpenSSH ve PPK dönüşümü yapar. |
 | Dosya aktarımı | **Other → SFTP** altında PSFTP veya OpenSSH. Dosya seçimiyle aktarım için **More → Tools** altında PSCP ya da scp. Eski SCP seçeneği PSCP’de `-scp`, OpenSSH’de `-O` kullanır. |
-| Tüneller | **Connection → SSH → Tunnels** altında yerel, uzak ve dinamik yönlendirme. Dinleme adresi 127.0.0.1. ProxyJump ve canlı tutma aralığı için OpenSSH seç. |
+| Tüneller | **Connection → SSH → Tunnels** altında yerel, uzak ve dinamik yönlendirme. Dinleme adresi 127.0.0.1. ProxyJump için OpenSSH seç. |
 | Terminal | SwiftTerm 1.99.6, PuTTY renkleri, Courier New 14 punto ve 2.000 satır geçmiş. |
 | Seri, Telnet, Raw | BuTTY’nin macOS için geliştirilmiş yardımcı programı. |
 | Profil aktarımı | **File → Import Sessions** veya **More** üzerinden BuTTY JSON, Windows PuTTY Sessions dalı (.reg) ve OpenSSH config. |

@@ -9,6 +9,98 @@ enum ModelTests {
         } catch {}
     }
 
+    static func testKeepAlives(helper: String, ppk: URL) throws {
+        let manager = FileManager.default
+        for kind in [ConnectionKind.ssh, .sftp] {
+            var profile = Profile()
+            profile.kind = kind
+            profile.host = "operator@host.example"
+            profile.notes = "private notes"
+            profile.keepAlive = 95
+            let open = try profile.launch(helper: helper)
+            let settings = try PuTTYKeepAlive(profile: profile)
+            precondition(settings == nil && open.args.contains("ServerAliveInterval=95"))
+            for plink in [false, true] {
+                profile.usesPlink = plink
+                for invalid in [-1, 86401, Int.max] {
+                    profile.keepAlive = invalid
+                    reject("invalid keepalive") { _ = try profile.launch(helper: helper) }
+                    if plink { reject("invalid PuTTY keepalive") { _ = try PuTTYKeepAlive(profile: profile) } }
+                }
+            }
+            profile.usesPlink = false
+            profile.identity = ppk.path
+            var previous: PuTTYKeepAlive?
+            for (interval, minutes, seconds) in [(95, 1, 35), (0, 0, 0), (86400, 1440, 0)] {
+                profile.keepAlive = interval
+                let config = try PuTTYKeepAlive(profile: profile)!
+                let oldDirectory = previous?.directory
+                precondition(config.directory != oldDirectory)
+                previous = config
+                if let oldDirectory { precondition(!manager.fileExists(atPath: oldDirectory.path)) }
+                let file = config.directory.appendingPathComponent("Default%20Settings")
+                let data = try String(contentsOf: file, encoding: .utf8)
+                precondition(data == "PingInterval=\(minutes)\nPingIntervalSecs=\(seconds)\n")
+                for (url, mode) in [(config.directory, 0o700), (file, 0o600)] {
+                    let attributes = try manager.attributesOfItem(atPath: url.path)
+                    precondition(attributes[.posixPermissions] as? Int == mode)
+                }
+            }
+        }
+    }
+
+    /// Use PuTTY's bare connection protocol over local pipes to observe SSH_MSG_IGNORE.
+    /// This fixture never opens a socket, starts a shell session, or authenticates.
+    static func testPuTTYPackets(plink: URL, root: URL) throws {
+        let banner = "SSHCONNECTION@putty.projects.tartarus.org-2.0-"
+        // Keep the pipe to Plink open on fd 3 while cat copies its output to disk.
+        let proxy = "printf '\(banner)fixture\\r\\n'; exec /bin/cat 3>&1 > capture"
+        let ping = Data([0, 0, 0, 5, 2, 0, 0, 0, 0])
+        var jobs: [(child: Process, config: PuTTYKeepAlive, capture: URL, enabled: Bool)] = []
+        defer {
+            for job in jobs where job.child.isRunning {
+                job.child.terminate()
+                job.child.waitUntilExit()
+            }
+        }
+        for (kind, interval) in [(ConnectionKind.ssh, 0), (.ssh, 1), (.sftp, 1)] {
+            var profile = Profile()
+            profile.kind = kind
+            profile.usesPlink = true
+            profile.keepAlive = interval
+            let config = try PuTTYKeepAlive(profile: profile)!
+            let home = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
+            let child = Process()
+            child.executableURL = kind == .ssh ? plink : plink.deletingLastPathComponent().appendingPathComponent("psftp")
+            child.currentDirectoryURL = home
+            child.environment = ["HOME": home.path, "PUTTYDIR": home.path, "PUTTYSESSIONS": config.directory.path,
+                                 "PATH": "/usr/bin:/bin", "LC_ALL": "C"]
+            child.arguments = ["-ssh-connection", "-noagent", "-batch", "-l", "fixture", "-proxycmd", proxy]
+                + (kind == .ssh ? ["-N"] : []) + ["192.0.2.10"]
+            child.standardInput = Pipe()
+            child.standardOutput = FileHandle.nullDevice
+            try child.run()
+            jobs.append((child, config, home.appendingPathComponent("capture"), interval > 0))
+        }
+        let deadline = ProcessInfo.processInfo.systemUptime + 8
+        repeat {
+            Thread.sleep(forTimeInterval: 0.05)
+            if jobs.allSatisfy({ job in
+                guard job.child.isRunning, let bytes = try? Data(contentsOf: job.capture),
+                      bytes.starts(with: banner.utf8), let newline = bytes.firstIndex(of: 10) else { return false }
+                let packets = bytes.dropFirst(newline + 1)
+                return job.enabled ? packets.range(of: ping + ping) != nil : packets.isEmpty
+            }) {
+                print("PASS: bundled Plink and PSFTP keepalive packets over stdio, simultaneous disabled session")
+                return
+            }
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        throw NSError(domain: "PuTTYKeepAliveTests", code: 1, userInfo: [
+            NSLocalizedDescriptionKey: "Timed out waiting for isolated Plink and PSFTP SSH keepalive packets"
+        ])
+    }
+
     static func main() throws {
         let helper = "/App/path with spaces/butty-console"
         let manager = FileManager.default
@@ -55,6 +147,10 @@ enum ModelTests {
         precondition(!login.args.contains("-l") && !login.args.contains("-batch"))
         let ppk = dir.appendingPathComponent("network key.PPK")
         try Data("synthetic fixture, not a real key".utf8).write(to: ppk)
+        try testKeepAlives(helper: helper, ppk: ppk)
+        if CommandLine.arguments.count > 1 {
+            try testPuTTYPackets(plink: URL(fileURLWithPath: CommandLine.arguments[1]), root: dir)
+        }
         var win = p
         win.identity = ppk.path
         win.jump = ""
@@ -246,14 +342,23 @@ enum ModelTests {
         precondition(attrs[.posixPermissions] as? Int == 0o600)
         let oldJSON = try String(contentsOf: output, encoding: .utf8)
         precondition(!oldJSON.contains("usePlink") && back[0].usePlink == nil)
+        precondition(!oldJSON.contains("terminalSettings") && back[0].terminalSettings == nil)
         precondition(back[0].closeOnExit == nil && back[0].exitPolicy == .clean && back[0].isDefault == nil)
         precondition(back[0].noShell == nil && back[0].noPTY == nil && back[0].useAgent == nil)
         reject("duplicate profile ID") { try ProfileStore.write([p, p], to: output) }
         let intact = try ProfileStore.read(from: output)
         precondition(intact == back)
+        var style = TerminalSettings()
+        style.fontSize = 24
+        style.meta = false
+        style.puttyCursor = 0x0000FF
+        style.scrollback = 12500
+        interactive.terminalSettings = style
+        interactive.keepAlive = 95
         try ProfileStore.write([c, interactive], to: output)
         let replaced = try ProfileStore.read(from: output)
         precondition(replaced == [c, interactive] && replaced[1].usesPlink)
+        precondition(replaced[0].terminalSettings == nil && replaced[1].terminalSettings == style)
         var defaults = Profile()
         defaults.isDefault = true
         defaults.useAgent = false

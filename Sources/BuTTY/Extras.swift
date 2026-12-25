@@ -10,7 +10,7 @@ struct Extras: View {
 
     private var heading: (String, String) {
         switch pane {
-        case .appearance: return ("Terminal settings", "textformat.size")
+        case .appearance: return ("Terminal defaults", "textformat.size")
         case .help: return ("BuTTY Help", "questionmark.circle")
         case .snippets: return ("Snippets", "text.badge.plus")
         case .tools: return ("Tools", "wrench.and.screwdriver")
@@ -55,85 +55,32 @@ struct Extras: View {
 @MainActor
 private struct TerminalPreferences: View {
     @ObservedObject var w: Workspace
-    @AppStorage("terminalTheme") private var theme = "PuTTY"
-    @AppStorage("fontName") private var font = ClassicDefaults.fontName
-    @AppStorage("fontSize") private var size = ClassicDefaults.fontSize
-    @AppStorage("scrollback") private var history = ClassicDefaults.scrollback
-    @AppStorage("copySelect") private var copySelect = true
-    @AppStorage("ctrlH") private var ctrlH = false
-    @AppStorage("meta") private var meta = ClassicDefaults.optionMeta
+    @LocalState private var defaults = TerminalSettings.defaults()
+    @LocalState private var confirmReset = false
 
-    private var fonts: [String] {
-        let names = ["Menlo", "Monaco", "Courier", "Courier New", "SF Mono", "JetBrains Mono", "Fira Code"]
-        let installed = names.filter { NSFont(name: $0, size: 14) != nil }
-        return installed.contains(font) ? installed : [font] + installed
-    }
-    private var palette: ConsolePalette { .current }
-    private var preview: some View {
-        HStack(spacing: 0) {
-            Text("switch# show version").font(.custom(font, size: size)).lineLimit(1)
-            Rectangle().fill(Color(nsColor: palette.cursor)).frame(width: size * 0.6, height: size + 3).padding(.leading, 3)
-            Spacer(minLength: 0)
-        }
-        .foregroundStyle(Color(nsColor: palette.foreground)).padding(.horizontal, 16).frame(height: 67)
-        .background(Color(nsColor: palette.background), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.18)))
-    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            preview
-            Picker("Colour scheme", selection: $theme) {
-                Text("PuTTY").tag("PuTTY")
-                Text("Night").tag("Gece")
-                Text("Paper").tag("Kâğıt")
-                Text("Green on black").tag("Siyah")
-            }.pickerStyle(.segmented)
-            HStack(spacing: 20) {
-                Picker("Font", selection: $font) {
-                    ForEach(fonts, id: \.self) { Text($0) }
-                }.frame(maxWidth: 325)
-                Spacer()
-                Stepper("\(Int(size)) pt", value: $size, in: 9...32, step: 1)
-                    .monospacedDigit().fixedSize()
-            }
-            HStack {
-                Text("Lines of scrollback")
-                Spacer()
-                TextField("Lines", value: $history, format: .number.grouping(.never))
-                    .labelsHidden().multilineTextAlignment(.trailing).frame(width: 93)
-                    .textFieldStyle(.roundedBorder).monospacedDigit()
-                Stepper("Lines", value: $history, in: 500...100_000, step: 500)
-                    .labelsHidden()
+        VStack(spacing: 0) {
+            TerminalCategories { page in
+                TerminalControls(settings: $defaults, page: page, live: false)
             }
             Divider()
-            VStack(alignment: .leading, spacing: 9) {
-                Toggle("Auto-copy selected text to the clipboard", isOn: $copySelect)
-                Toggle("Backspace sends Control-H", isOn: $ctrlH)
-                Toggle("Use Option as Meta", isOn: $meta)
-            }.toggleStyle(.checkbox)
-            Spacer(minLength: 0)
             HStack {
-                Button("Reset These Settings") {
-                    theme = "PuTTY"; font = ClassicDefaults.fontName; size = ClassicDefaults.fontSize
-                    history = ClassicDefaults.scrollback
-                    copySelect = true; ctrlH = false; meta = ClassicDefaults.optionMeta
-                }
+                Text("Changes affect sessions that use app defaults.")
+                    .font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                Text("Changes also affect open tabs.").font(.caption).foregroundStyle(.secondary)
-            }
+                Button("Reset Terminal Defaults…") { confirmReset = true }
+            }.padding(.horizontal, 22).padding(.vertical, 9)
         }
-        .padding(.horizontal, 24).padding(.vertical, 18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: theme) { _, _ in w.apply() }
-        .onChange(of: font) { _, _ in w.apply() }
-        .onChange(of: size) { _, _ in w.apply() }
-        .onChange(of: history) { _, value in
-            let valid = min(100_000, max(500, value))
-            if value != valid { history = valid } else { w.apply() }
+        .onChange(of: defaults) { _, value in
+            value.saveDefaults()
+            w.apply()
         }
-        .onChange(of: copySelect) { _, _ in w.apply() }
-        .onChange(of: ctrlH) { _, _ in w.apply() }
-        .onChange(of: meta) { _, _ in w.apply() }
+        .alert("Reset all terminal defaults?", isPresented: $confirmReset) {
+            Button("Cancel", role: .cancel) {}
+            Button("Reset", role: .destructive) { defaults = TerminalSettings() }
+        } message: {
+            Text("Sessions with custom settings will keep their own preferences.")
+        }
     }
 }
 
@@ -169,9 +116,11 @@ private struct QuickGuide: View {
             VStack(alignment: .leading, spacing: 17) {
                 row("Open an SSH session", "In Session, enter a host name or IP address, choose SSH and click Open. Enter your username at “login as:” or specify it in user@host or Connection → Data. Verify the host key fingerprint before accepting it. Select Plink or OpenSSH under SSH. Use Credentials for your private key and Tunnels for port forwarding.", "terminal")
                 row("Parallel sessions", "Use + New Session (⌘N) to open a new tab. Duplicate Session (⇧⌘D) connects to the same destination again. Close a single tab with its × or ⇧⌘W. The red window button quits BuTTY and closes all sessions after confirmation.", "rectangle.on.rectangle")
+                row("Change Settings", "Press ⌘K to edit the focused tab without reconnecting. Apply affects just that tab unless you also choose to save to its profile. Use App Defaults restores the link to BuTTY → Settings (⌘,).", "slider.horizontal.3")
+                row("Session events", "Open Event Log… to review recent connection events. After a disconnect, choose Restart Session to reconnect in the same tab.", "list.bullet.rectangle")
                 row("Serial console", "Connect the cable and choose Serial. Select the port and enter the speed specified by the device. For 9600 8N1, set 9600 baud, 8 data bits, no parity and 1 stop bit. Check flow control under Serial.", "cable.connector")
                 row("Keyboard and mouse", "By default, selecting copies and right-clicking pastes. Change this under Selection. On Serial, Telnet or Raw, press Control+] then q to close or ? for help. On Serial and Telnet, b after Control+] sends Break.", "keyboard")
-                row("Saved Sessions", "Enter a name in Saved Sessions and click Save. Select the name and click Load to review your settings before opening. Never store passwords in notes or snippets.", "bookmark")
+                row("Saved Sessions", "Enter a name in Saved Sessions and click Save. Choose Load to review a saved session. Changes under Terminal and Window are saved with that session when you click Save. Never store passwords in notes or snippets.", "bookmark")
                 row("File transfer", "In an SFTP session, use ls to list files, get to download, put to upload and exit to close.", "folder")
                 row("Logging", "Session output can contain secrets. Review log files on this Mac before sharing them.", "doc.text")
                 Divider()

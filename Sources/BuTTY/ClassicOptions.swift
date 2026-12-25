@@ -62,11 +62,7 @@ struct ClassicOptions: View {
                 Text("Seconds between keepalives (0 to turn off):")
                     .fixedSize(horizontal: false, vertical: true)
                 Numeric(value: $w.draft.keepAlive).frame(width: 76)
-                    .disabled(!w.draft.kind.usesSSH || w.draft.usesPlink)
-                if w.draft.usesPlink {
-                    Text("Keepalive interval is available with OpenSSH.")
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                    .disabled(!w.draft.kind.usesSSH)
             }
             ClassicGroup("Internet protocol version") {
                 Picker("Internet protocol version", selection: $w.draft.ipv) {

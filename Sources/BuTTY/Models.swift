@@ -174,6 +174,7 @@ struct Profile: Identifiable, Codable, Hashable {
     var noPTY: Bool? = nil
     var noShell: Bool? = nil
     var useAgent: Bool? = nil
+    var terminalSettings: TerminalSettings? = nil
 
     var exitPolicy: CloseOnExit {
         closeOnExit.flatMap(CloseOnExit.init(rawValue:)) ?? .clean
@@ -235,9 +236,14 @@ struct Profile: Identifiable, Codable, Hashable {
         }
     }
 
+    fileprivate func validateKeepAlive() throws {
+        guard (0...86400).contains(keepAlive) else { throw ProfileError("Canlı tutma aralığı 0–86400 saniye olmalı.") }
+    }
+
     private func sshLaunch(helper: String) throws -> (executable: String, args: [String]) {
         let target = try Endpoint.login(host, user: user)
         try Endpoint.checkPort(port)
+        try validateKeepAlive()
         guard ["auto", "4", "6"].contains(ipv) else { throw ProfileError("Geçersiz IP ailesi.") }
         let plink = usesPlink
         let fileTransfer = kind == .sftp
@@ -256,7 +262,6 @@ struct Profile: Identifiable, Codable, Hashable {
             if useAgent == false { args.append("-noagent") }
             if !target.user.isEmpty { args += ["-l", target.user] }
         } else {
-            guard (0...86400).contains(keepAlive) else { throw ProfileError("Canlı tutma aralığı 0–86400 saniye olmalı.") }
             args = [fileTransfer ? "-P" : "-p", String(port), "-o", "ServerAliveInterval=\(keepAlive)"]
             if !fileTransfer { args.append(sessionMode) }
             if useAgent == false { args += ["-o", "IdentityAgent=none"] }
@@ -313,6 +318,31 @@ struct Profile: Identifiable, Codable, Hashable {
         let client: RemoteClient = fileTransfer ? (plink ? .psftp : .sftp) : (plink ? .plink : .openssh)
         return client.launch(in: siblings, user: target.user, args: args)
     }
+}
+
+/// Unix Plink and PSFTP read keepalives from their default session. Scope
+/// PUTTYSESSIONS to one child, leaving PuTTY's host-key store in its usual place.
+final class PuTTYKeepAlive {
+    let directory: URL
+
+    init?(profile: Profile) throws {
+        guard profile.usesPlink else { return nil }
+        try profile.validateKeepAlive()
+        let seconds = profile.keepAlive
+        let settings = "PingInterval=\(seconds / 60)\nPingIntervalSecs=\(seconds % 60)\n"
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory.appendingPathComponent("BuTTY-\(UUID().uuidString)", isDirectory: true)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        // The literal %20 is PuTTY's on-disk escaping for a space.
+        let file = folder.appendingPathComponent("Default%20Settings")
+        guard manager.createFile(atPath: file.path, contents: Data(settings.utf8), attributes: [.posixPermissions: 0o600]) else {
+            try? manager.removeItem(at: folder)
+            throw ProfileError("PuTTY için canlı tutma ayarları oluşturulamadı.")
+        }
+        directory = folder
+    }
+
+    deinit { try? FileManager.default.removeItem(at: directory) }
 }
 
 enum ProfileStore {

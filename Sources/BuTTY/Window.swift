@@ -107,8 +107,10 @@ struct SessionTab:View {
             .contextMenu {
                 if let p=tab.spec.profile {
                     Button("Duplicate Session") {w.connect(p)}
-                    Button("Change Settings…") {w.home(p)}
+                    if tab.ended { Button("Restart Session") {w.restart(tab)} }
                 }
+                Button("Change Settings…") {w.show(.settings, for:tab)}
+                Button("Event Log…") {w.show(.events, for:tab)}
                 if w.current != nil && w.current != tab.id {Button("Show Side by Side"){w.second=tab.id}}
                 Button("Close Session"){w.close(tab)}
             }
@@ -131,9 +133,11 @@ struct SessionPanel:View {
                 Button {session.record()} label:{Image(systemName:session.capture == nil ? "record.circle":"stop.circle.fill").foregroundStyle(session.capture == nil ? Color.secondary:Color.red)}.disabled(session.ended).help(session.capture == nil ? "Start Logging":"Stop Logging")
                 Menu {
                     if let profile=session.spec.profile {
-                        Button(session.ended ? "Restart Session":"Duplicate Session") {w.connect(profile)}
-                        Button("Change Settings…"){w.home(profile)}
+                        if session.ended { Button("Restart Session") {w.restart(session)} }
+                        Button("Duplicate Session") {w.connect(profile)}
                     }
+                    Button("Change Settings…"){w.show(.settings, for:session)}
+                    Button("Event Log…"){w.show(.events, for:session)}
                     Button("Export Terminal Output…"){session.exportText()}
                     Button("Clear Scrollback"){session.view.clearScrollback()}
                     Button("Reset Terminal"){session.resetTerminal()}
@@ -152,8 +156,8 @@ struct SessionPanel:View {
                 if let p=session.spec.profile, p.kind == .serial {Text("\(String(p.baud)) baud")}
                 if session.capture != nil {Label("Kayıt",systemImage:"record.circle").foregroundStyle(.red)}
                 Spacer()
-                if session.ended, let p=session.spec.profile {
-                    Button("Restart Session"){w.connect(p)}
+                if session.ended, session.spec.profile != nil {
+                    Button("Restart Session"){w.restart(session)}
                 }
                 Text(session.dimensions).monospacedDigit()
             }.font(.caption).foregroundStyle(.secondary).padding(.horizontal,11).frame(height:30)
@@ -237,6 +241,21 @@ struct MainWindow:View {
             }
         }
         .background(ConfigurationWindow(terminal:w.active != nil, barHeight:barHeight, preferred:w.active?.initialSize, title:w.active.map{$0.spec.title+" - BuTTY"} ?? "BuTTY Configuration"))
+        .sheet(item:$w.sessionSheet) { route in
+            let tab = route.session
+            switch route.page {
+            case .events:
+                EventLogView(log:tab.events, title:tab.spec.title)
+            case .settings:
+                LiveTerminalSettings(title:tab.spec.title, settings:tab.terminalSettings,
+                                     profileName:w.savedProfile(for:tab)?.title) { settings, save in
+                    w.apply(settings, to:tab, save:save)
+                }
+                .alert("BuTTY", isPresented:Binding(get:{w.message != nil},set:{if !$0 {w.message=nil}})) {
+                    Button("Tamam"){w.message=nil}
+                } message: { Text(w.message ?? "") }
+            }
+        }
         .sheet(item:$w.sheet){ pane in
             if pane == .tools {
                 UtilitiesPane(profile:w.toolsProfile,run:w.run).frame(width:650,height:535)
@@ -244,7 +263,7 @@ struct MainWindow:View {
                 Extras(w:w,pane:pane).frame(width:620,height:520)
             }
         }
-        .alert("BuTTY",isPresented:Binding(get:{w.message != nil},set:{if !$0 {w.message=nil}})) {
+        .alert("BuTTY",isPresented:Binding(get:{w.sessionSheet == nil && w.message != nil},set:{if !$0 {w.message=nil}})) {
             Button("Tamam"){ w.message=nil }
         } message: { Text(w.message ?? "") }
     }

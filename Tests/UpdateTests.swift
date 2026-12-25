@@ -5,6 +5,8 @@ import CryptoKit
 @main enum UpdateTests {
     @MainActor static func main() throws {
         testTerminalHistory()
+        testSessionEventLog()
+        try testSessions()
         let gate = UpdateGate()
         var count = 0
         precondition(!gate.postpone(busy: false) { count += 1 })

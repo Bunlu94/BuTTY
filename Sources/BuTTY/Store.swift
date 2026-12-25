@@ -21,6 +21,13 @@ enum Pane: String, Identifiable {
     case tools, appearance, help, snippets
     var id:String { rawValue }
 }
+struct SessionSheet: Identifiable {
+    enum Page { case settings, events }
+    let id = UUID()
+    let session: Session
+    let page: Page
+}
+
 @MainActor final class Workspace: ObservableObject {
     @Published var profiles:[Profile] = []
     @Published var draft = Profile()
@@ -31,6 +38,7 @@ enum Pane: String, Identifiable {
     @Published var sheet: Pane? {
         willSet { if newValue == .tools { toolsProfile = commandTarget?.spec.profile ?? draft } }
     }
+    @Published var sessionSheet: SessionSheet?
     @Published var sidebar = false
     @Published var selectedSaved: UUID?
     @Published var savedName = ""
@@ -58,9 +66,12 @@ enum Pane: String, Identifiable {
             return $0.title.localizedStandardCompare($1.title) == .orderedAscending
         }
     }
-    init() {
+    private let saveProfiles: ([Profile]) throws -> Void
+    init(load: () throws -> [Profile] = ProfileStore.load,
+         save: @escaping ([Profile]) throws -> Void = ProfileStore.save) {
+        saveProfiles = save
         draft.usePlink = true
-        do { profiles = try ProfileStore.load() }
+        do { profiles = try load() }
         catch { readFailure=true; message="Profiller okunamadı. Dosya korunuyor. " + error.localizedDescription }
         fresh()
     }
@@ -116,7 +127,7 @@ enum Pane: String, Identifiable {
     }
     func write(_ list:[Profile]) -> Bool {
         if readFailure { message="Mevcut profiller okunamadığından değişiklik kaydedilmedi."; return false }
-        do { try ProfileStore.save(list); profiles=list; return true }
+        do { try saveProfiles(list); profiles=list; return true }
         catch { message=error.localizedDescription; return false }
     }
     func save(copy:Bool = false) {
@@ -167,10 +178,14 @@ enum Pane: String, Identifiable {
             var items = try url.pathExtension.lowercased()=="json" ? ProfileStore.read(from:url) : Migration.read(url)
             guard !items.isEmpty else { message="İçe aktarılabilecek bağlantı yok."; return }
             guard confirm("\(items.count) profil eklensin mi?", "Mevcut profiller korunur. İçe aktarılan bağlantıları açmadan önce hedefi ve gelişmiş ayarları kontrol et.",action:"İçe aktar") else {return}
+            let confirmPastes = TerminalSettings.defaults().confirmAllPastes
             for n in items.indices {
                 items[n].id=UUID()
                 items[n].agentForwarding=false
                 items[n].logging=false
+                if confirmPastes {
+                    items[n].terminalSettings?.confirmAllPastes = true
+                }
                 items[n].isDefault=nil
                 if items[n].name.lowercased()=="default settings" { items[n].name += " (imported)" }
             }
@@ -188,11 +203,15 @@ enum Pane: String, Identifiable {
             connect(saved)
         } else { connect(draft) }
     }
-    func connect(_ p: Profile) {
-        if p.kind == .serial && !devices.contains(p.device) {
+    private func available(_ p: Profile) -> Bool {
+        if p.kind == .serial {
             scanDevices()
-            guard devices.contains(p.device) else {message="Konsol kablosunu takıp listedeki seri portu seç."; return}
+            guard devices.contains(p.device) else {message="Konsol kablosunu takıp listedeki seri portu seç."; return false}
         }
+        return true
+    }
+    func connect(_ p: Profile) {
+        guard available(p) else { return }
         do {
             let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/butty-console").path
             let call=try p.launch(helper:helper)
@@ -216,7 +235,7 @@ enum Pane: String, Identifiable {
         tab.onExit = { [weak self, weak tab] code in
             guard tab?.spec.profile?.exitPolicy.shouldClose(exitCode: code) == true else { return }
             DispatchQueue.main.async { [weak self, weak tab] in
-                guard let self, let tab, self.tabs.contains(where:{$0.id==tab.id}) else {return}
+                guard let self, let tab, tab.ended, self.tabs.contains(where:{$0 === tab}) else {return}
                 self.close(tab)
             }
         }
@@ -225,6 +244,42 @@ enum Pane: String, Identifiable {
         // A quick series of duplicates can skip rendering an intermediate tab.
         // Start each PTY exactly once, independently of which surface SwiftUI mounts.
         tab.start()
+    }
+    func restart(_ tab: Session) {
+        guard tab.ended, tabs.contains(where: { $0 === tab }),
+              let profile = tab.spec.profile, available(profile) else { return }
+        guard FileManager.default.isExecutableFile(atPath: tab.spec.executable) else {
+            message = "Yardımcı program bulunamadı. \(tab.spec.executable)"
+            return
+        }
+        tab.restart()
+        if tab.id == current || tab.id == second { tab.focus() }
+        else { select(tab) }
+    }
+    func show(_ page: SessionSheet.Page, for tab: Session?) {
+        guard sheet == nil, sessionSheet == nil,
+              let tab, tabs.contains(where: { $0 === tab }) else { return }
+        sessionSheet = SessionSheet(session: tab, page: page)
+    }
+    func savedProfile(for tab: Session) -> Profile? {
+        profiles.first { $0.id == tab.spec.profile?.id && $0.isDefault != true }
+    }
+    func apply(_ settings: TerminalSettings?, to tab: Session, save: Bool) -> Bool {
+        guard tabs.contains(where: { $0 === tab }) else { return false }
+        let value = settings?.normalized()
+        if save {
+            var list = profiles
+            guard let id = savedProfile(for: tab)?.id, let index = list.firstIndex(where: { $0.id == id }) else {
+                message = "Kayıtlı oturum bulunamadı."
+                return false
+            }
+            // A newer edit may have changed the saved host, username or key.
+            list[index].terminalSettings = value
+            guard write(list) else { return false }
+            if draft.id == id { draft.terminalSettings = value }
+        }
+        tab.changeSettings(value)
+        return true
     }
     func duplicateSession() {
         if let profile = commandTarget?.spec.profile { connect(profile) }
@@ -245,6 +300,7 @@ enum Pane: String, Identifiable {
     func close(_ tab: Session) {
         if !tab.ended && tab.started && !confirm("“\(tab.spec.title)” kapatılsın mı?", "Bu sekmedeki bağlantı ve çalışan işlem sonlanır.",action:"Kapat") {return}
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        if sessionSheet?.session === tab { sessionSheet = nil }
         tab.close()
         tabs.remove(at:index)
         if tab.id == previous { previous = nil }
