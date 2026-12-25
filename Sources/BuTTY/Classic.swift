@@ -78,10 +78,13 @@ struct ConfigurationWindow:NSViewRepresentable {
     }
 }
 
-private struct CategoryTree: View {
-    @ObservedObject var w:Workspace
+struct CategoryTree: View {
+    @Binding var page: String
+    var terminalOnly = false
     @LocalState private var expanded:Set<String>=["Session","Terminal","Window","Connection"]
-    private let roots = ["Session","Terminal","Window","Connection"]
+    private var roots: [String] {
+        terminalOnly ? ["Terminal","Window"] : ["Session","Terminal","Window","Connection"]
+    }
     private let children:[String:[String]] = [
         "Session":["Logging"],
         "Terminal":["Keyboard","Bell","Features"],
@@ -103,7 +106,8 @@ private struct CategoryTree: View {
                 let last=name==names.last
                 result.append(Item(id:name, depth:depth,last:last, ancestors:ancestors))
                 if expanded.contains(name), let subs=children[name] {
-                    result += list(subs,depth:depth+1,ancestors:ancestors + (last || depth==0 ? [] : [depth]))
+                    let visibleChildren = terminalOnly ? subs.filter { $0 != "Features" } : subs
+                    result += list(visibleChildren,depth:depth+1,ancestors:ancestors + (last || depth==0 ? [] : [depth]))
                 }
             }
             return result
@@ -116,7 +120,7 @@ private struct CategoryTree: View {
     private func row(_ item:Item)->some View {
         let x = CGFloat(item.depth)*17
         let has = children[item.id] != nil
-        let selected = w.page==item.id
+        let selected = page==item.id
         return HStack(spacing:0) {
             ZStack(alignment:.leading) {
                 Canvas { ctx,size in
@@ -143,7 +147,7 @@ private struct CategoryTree: View {
                         .accessibilityLabel((expanded.contains(item.id) ? "Collapse " : "Expand ")+item.id)
                 }
             }.frame(width:x+18,height:19)
-            Button { w.page=item.id } label:{
+            Button { page=item.id } label:{
                 HStack(spacing:0) {
                     Text(item.id).lineLimit(1).padding(.horizontal,2)
                         .foregroundStyle(selected ? Color.white : Color.black)
@@ -162,7 +166,7 @@ private struct CategoryTree: View {
                         ForEach(visible) {item in row(item).id(item.id) }
                     }.padding(3)
                 }.background(.white).overlay(Rectangle().strokeBorder(lineGrey))
-                .onChange(of:w.page) {_,p in proxy.scrollTo(p)}
+                .onChange(of:page) {_,p in proxy.scrollTo(p)}
             }
         }
     }
@@ -351,7 +355,7 @@ struct ClassicConfiguration: View {
     var body:some View {
         VStack(spacing:13) {
             HStack(alignment:.top,spacing:11) {
-                CategoryTree(w:w).frame(width:PuTTYLayout.categoryWidth * 2.11)
+                CategoryTree(page:$w.page).frame(width:PuTTYLayout.categoryWidth * 2.11)
                 VStack(alignment:.leading,spacing:7) {
                     Text(heading).font(.system(size:14,weight:.bold)).lineLimit(1).minimumScaleFactor(0.83).frame(height:18)
                     if w.page=="Session" {SessionPage(w:w)}

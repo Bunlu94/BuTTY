@@ -7,7 +7,7 @@ struct RunSpec {
     let title: String
     let executable: String
     let args: [String]
-    let profile: Profile?
+    var profile: Profile?
 }
 
 enum TerminalHistory {
@@ -87,11 +87,11 @@ private final class BellOverload: @unchecked Sendable {
     private var times: [TimeInterval] = []
     private var mutedUntil: TimeInterval?
 
-    func configure(_ defaults: UserDefaults) {
-        let on = defaults.object(forKey: "bellOverload") as? Bool ?? true
-        let n = min(100, max(2, defaults.object(forKey: "bellCount") as? Int ?? ClassicDefaults.bellCount))
-        let t = Double(min(60, max(1, defaults.object(forKey: "bellInterval") as? Int ?? ClassicDefaults.bellInterval)))
-        let s = Double(min(300, max(1, defaults.object(forKey: "bellSilence") as? Int ?? ClassicDefaults.bellSilence)))
+    func configure(_ settings: TerminalSettings) {
+        let on = settings.bellOverload
+        let n = settings.bellCount
+        let t = Double(settings.bellInterval)
+        let s = Double(settings.bellSilence)
         lock.lock(); defer { lock.unlock() }
         guard enabled != on || count != n || interval != t || silence != s else { return }
         enabled = on; count = n; interval = t; silence = s
@@ -120,12 +120,18 @@ private final class BellOverload: @unchecked Sendable {
     nonisolated override func bell(source: SwiftTerm.Terminal) {
         if bellOverload.allow() { super.bell(source: source) }
     }
-    func configureBell(_ defaults: UserDefaults) { bellOverload.configure(defaults) }
+    private(set) var rightPaste = true
+    private(set) var confirmAllPastes = false
+    func configureInput(_ settings: TerminalSettings) {
+        bellOverload.configure(settings)
+        rightPaste = settings.rightPaste
+        confirmAllPastes = settings.confirmAllPastes
+    }
 
     private var handlingPaste = false
 
     override func rightMouseDown(with event: NSEvent) {
-        handlingPaste = (UserDefaults.standard.object(forKey: "rightPaste") as? Bool ?? true)
+        handlingPaste = rightPaste
             && !event.modifierFlags.contains(.shift) && (!allowMouseReporting || currentMouseMode == .off)
         if handlingPaste {
             window?.makeFirstResponder(self)
@@ -143,7 +149,7 @@ private final class BellOverload: @unchecked Sendable {
     override func paste(_ sender: Any) {
         guard let value = NSPasteboard.general.string(forType: .string), !value.isEmpty else { return }
         let risky = value.unicodeScalars.contains { $0.value < 32 && $0.value != 9 || $0.value == 127 }
-        if risky || UserDefaults.standard.bool(forKey: "confirmAllPastes") {
+        if risky || confirmAllPastes {
             let alert = NSAlert()
             alert.messageText = "Paste into this terminal?"
             alert.informativeText = risky ? "This text contains line breaks or control characters. It may run commands immediately." : "Check the text before pasting."
@@ -163,7 +169,12 @@ private final class BellOverload: @unchecked Sendable {
 
 @MainActor final class Session: ObservableObject, Identifiable, LocalProcessTerminalViewDelegate {
     let id = UUID()
-    let spec: RunSpec
+    @Published private(set) var spec: RunSpec
+    var terminalSettings: TerminalSettings? { spec.profile?.terminalSettings ?? toolSettings }
+    private var toolSettings: TerminalSettings?
+    private var applied: TerminalSettings?
+    private var puttySettings: PuTTYKeepAlive?
+    let events = SessionEventLog()
     let view: ConsoleView
     @Published private(set) var ended = false
     @Published private(set) var status = "Starting"
@@ -186,98 +197,164 @@ private final class BellOverload: @unchecked Sendable {
         self.spec = spec
         var opts = TerminalOptions.default
         opts.cols = 80; opts.rows = 24
-        opts.scrollback = Session.lines
-        let defaults = UserDefaults.standard
-        opts.convertEol = defaults.bool(forKey: "implicitCR")
-        opts.regionalIndicatorWidth = defaults.bool(forKey: "narrowFlags") ? .narrow : .wide
-        opts.cursorStyle = Self.cursor
-        opts.enableOsc8Hyperlinks = !defaults.bool(forKey: "disableLinks")
+        let settings = spec.profile?.terminalSettings?.normalized() ?? .defaults()
+        opts.scrollback = settings.scrollback
+        opts.convertEol = settings.implicitCR
+        opts.regionalIndicatorWidth = settings.narrowFlags ? .narrow : .wide
+        opts.cursorStyle = Self.cursor(settings)
+        opts.enableOsc8Hyperlinks = !settings.disableLinks
         view = ConsoleView(frame: CGRect(x:0,y:0,width:860,height:510),font:.monospacedSystemFont(ofSize:ClassicDefaults.fontSize,weight:.regular),options:opts)
         view.processDelegate = self
         appearance()
         view.resize(cols:opts.cols,rows:opts.rows)
         let fit=view.getOptimalFrameSize().size
         initialSize=NSSize(width:ceil(fit.width)+6,height:ceil(fit.height)+10)
-        // Set initial DEC modes in the local emulator before the process starts.
-        if defaults.bool(forKey: "disableWrap") { view.feed(text: "\u{1b}[?7l") }
-        if defaults.bool(forKey: "applicationKeys") { view.feed(text: "\u{1b}[?1h") }
     }
-    private static var cursor: CursorStyle {
-        let blink = UserDefaults.standard.bool(forKey: "blinkCursor")
-        switch UserDefaults.standard.string(forKey: "cursorShape") {
+    private static func cursor(_ settings: TerminalSettings) -> CursorStyle {
+        let blink = settings.blinkCursor
+        switch settings.cursorShape {
         case "Underline": return blink ? .blinkUnderline : .steadyUnderline
         case "Vertical line": return blink ? .blinkBar : .steadyBar
         default: return blink ? .blinkBlock : .steadyBlock
         }
     }
-    static var lines:Int { min(100000,max(500,UserDefaults.standard.object(forKey:"scrollback") as? Int ?? ClassicDefaults.scrollback)) }
+    func changeSettings(_ settings: TerminalSettings?) {
+        if spec.profile != nil { spec.profile?.terminalSettings = settings?.normalized() }
+        else { toolSettings = settings?.normalized() }
+        appearance()
+        events.settingsChanged()
+    }
+    // Only change a DEC mode when its own setting changes. Reapplying every
+    // mode on a font edit would override what a running program requested.
+    private func modes(_ settings: TerminalSettings, previous: TerminalSettings?) {
+        var commands = ""
+        if previous?.disableWrap != settings.disableWrap {
+            commands += settings.disableWrap ? "\u{1b}[?7l" : "\u{1b}[?7h"
+        }
+        if previous?.applicationKeys != settings.applicationKeys {
+            commands += settings.applicationKeys ? "\u{1b}[?1h" : "\u{1b}[?1l"
+        }
+        if previous?.implicitCR != settings.implicitCR {
+            commands += settings.implicitCR ? "\u{1b}[20h" : "\u{1b}[20l"
+        }
+        if !commands.isEmpty { view.feed(text: commands) }
+    }
     func appearance() {
-        let defaults = UserDefaults.standard
-        let palette = ConsolePalette.current
-        let size = min(32,max(9,defaults.object(forKey:"fontSize") as? Double ?? ClassicDefaults.fontSize))
-        let font = NSFont(name: defaults.string(forKey:"fontName") ?? ClassicDefaults.fontName, size: size) ?? .monospacedSystemFont(ofSize:size,weight:.regular)
+        let settings = terminalSettings?.normalized() ?? .defaults()
+        guard applied != settings else { return }
+        objectWillChange.send()
+        let palette = settings.palette
+        let size = settings.fontSize
+        let font = NSFont(name: settings.fontName, size: size) ?? .monospacedSystemFont(ofSize:size,weight:.regular)
         if view.font != font { view.font = font }
         view.nativeBackgroundColor = palette.background
         view.nativeForegroundColor = palette.foreground
         view.caretColor = palette.cursor
-        let classic = (defaults.string(forKey: "terminalTheme") ?? "PuTTY") == "PuTTY"
+        let classic = settings.terminalTheme == "PuTTY"
         if classicANSI != classic {
             view.installColors(classic ? Self.puttyANSI : SwiftTerm.Color.defaultInstalledColors)
             classicANSI = classic
         }
         view.caretTextColor = classic ? .black : palette.background
-        view.setCursorStyle(Self.cursor)
-        view.useBrightColors = !defaults.bool(forKey:"plainBold")
+        view.setCursorStyle(Self.cursor(settings))
+        view.useBrightColors = !settings.plainBold
         view.collapseBrightColorsToBase = false
-        view.minimumContrastRatio = defaults.bool(forKey:"increaseContrast") ? 4.5 : 1
-        view.copyOnSelect = (defaults.object(forKey:"copySelect") as? Bool ?? true) ? .clipboard : .off
-        view.backspaceSendsControlH = defaults.bool(forKey:"ctrlH")
-        view.optionAsMetaKey = defaults.object(forKey: "meta") as? Bool ?? ClassicDefaults.optionMeta
-        view.pressAndHoldShowsAccentMenu = defaults.bool(forKey:"showAccents")
-        view.enableOsc8Hyperlinks = !defaults.bool(forKey:"disableLinks")
-        view.allowMouseReporting = !defaults.bool(forKey:"disableMouse")
-        view.highlightsAllSearchMatches = defaults.bool(forKey:"highlightAll")
-        view.caretViewTracksFocus = !defaults.bool(forKey:"ignoreFocus")
-        view.customBlockGlyphs = !defaults.bool(forKey:"fontDrawing")
-        view.bidiHostPolicy = defaults.bool(forKey:"disableBidi") ? .legacyLeftToRight : .respectTerminal
-        view.scrollerStyle = defaults.bool(forKey:"overlayScrollbar") ? .overlay : .legacy
-        view.configureBell(defaults)
-        switch defaults.string(forKey:"bellStyle") {
+        view.minimumContrastRatio = settings.increaseContrast ? 4.5 : 1
+        view.copyOnSelect = settings.copySelect ? .clipboard : .off
+        view.backspaceSendsControlH = settings.ctrlH
+        view.optionAsMetaKey = settings.meta
+        view.pressAndHoldShowsAccentMenu = settings.showAccents
+        view.enableOsc8Hyperlinks = !settings.disableLinks
+        view.allowMouseReporting = !settings.disableMouse
+        view.highlightsAllSearchMatches = settings.highlightAll
+        view.caretViewTracksFocus = !settings.ignoreFocus
+        view.customBlockGlyphs = !settings.fontDrawing
+        view.bidiHostPolicy = settings.disableBidi ? .legacyLeftToRight : .respectTerminal
+        view.scrollerStyle = settings.overlayScrollbar ? .overlay : .legacy
+        view.configureInput(settings)
+        switch settings.bellStyle {
         case "none": view.bellStyle = .none
         case "visual": view.bellStyle = .visual
         case "both": view.bellStyle = .soundAndVisual
         default: view.bellStyle = .sound
         }
-        view.changeScrollback(Self.lines)
+        if let applied, applied.scrollback != settings.scrollback { view.changeScrollback(settings.scrollback) }
+        modes(settings, previous: applied)
+        applied = settings
     }
     func start() {
         guard !started, !ended else { return }
         started = true
-        if spec.profile?.logging == true { record() }
-        status = "Running"
+        events.start(spec)
         var env = ProcessInfo.processInfo.environment.filter { ["HOME","USER","LOGNAME","LANG","LC_CTYPE","PATH","TMPDIR","SSH_AUTH_SOCK","SHELL","__CF_USER_TEXT_ENCODING"].contains($0.key) }
         env["TERM"] = "xterm-256color"; env["COLORTERM"] = "truecolor"
         env["LANG"] = env["LANG"] ?? "en_US.UTF-8"
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        do {
+            if let profile = spec.profile {
+                puttySettings = try PuTTYKeepAlive(profile: profile)
+                env["PUTTYSESSIONS"] = puttySettings?.directory.path
+            }
+        } catch {
+            failedToStart(error.localizedDescription)
+            return
+        }
+        status = "Running"
+        observeOutput()
+        if spec.profile?.logging == true { record() }
         view.startProcess(executable:spec.executable,args:spec.args,environment:env.map{"\($0.key)=\($0.value)"},currentDirectory:FileManager.default.homeDirectoryForCurrentUser.path)
+    }
+    func restart() {
+        guard ended, spec.profile != nil else { return }
+        started = false
+        ended = false
+        problem = nil
+        // Cancel an incomplete escape sequence before resetting the parser.
+        view.feed(text: "\u{18}")
+        resetTerminal()
+        view.feed(text: "\r\n--- Restart Session ---\r\n")
+        start()
+    }
+    private func observeOutput() {
+        guard !ended, capture != nil || spec.profile?.kind != .local else {
+            view.setReceivedBytes(nil)
+            return
+        }
+        let diagnostics = events.diagnostics
+        let writer = capture
+        view.setReceivedBytes { data in
+            diagnostics.observe(data)
+            writer?.write(data)
+        }
     }
     func record() {
         if capture != nil { stopRecording(); return }
         guard !ended else { return }
         do {
             let log = try Capture { [weak self] in
-                DispatchQueue.main.async { self?.stopRecording(); self?.problem = "Cannot write to the log. Check disk space and file permissions." }
+                DispatchQueue.main.async { self?.events.recordingFailed(); self?.stopRecording(); self?.problem = "Cannot write to the log. Check disk space and file permissions." }
             }
             capture = log
-            view.setReceivedBytes { data in log.write(data) }
-        } catch { problem = "Could not open the log. " + error.localizedDescription }
+            events.recording(true)
+            observeOutput()
+        } catch {
+            events.recordingFailed()
+            problem = "Could not open the log. " + error.localizedDescription
+        }
     }
-    func stopRecording() { view.setReceivedBytes(nil); capture = nil }
+    func stopRecording() {
+        if capture != nil { events.recording(false); capture = nil }
+        observeOutput()
+    }
+    private func finish() {
+        ended = true
+        stopRecording()
+        puttySettings = nil
+    }
     func close() {
         onExit = nil
         if started && !ended { view.terminate() }
-        ended = true
-        stopRecording()
+        finish()
     }
     func focus() { if let window = view.window { window.makeFirstResponder(view) } }
     func search() {
@@ -288,6 +365,10 @@ private final class BellOverload: @unchecked Sendable {
     func resetTerminal() {
         let alternate = view.terminalInputStateSnapshot()?.isAlternateBuffer == true
         view.feed(text: TerminalHistory.resetSequence(alternate: alternate))
+        if let applied {
+            modes(applied, previous: nil)
+            view.setCursorStyle(Self.cursor(applied))
+        }
     }
     private func outputText() -> String? {
         let content = TerminalHistory.text { view.terminalContentSnapshot(region: $0) }
@@ -307,12 +388,20 @@ private final class BellOverload: @unchecked Sendable {
         }
     }
     func processTerminated(source:TerminalView,exitCode:Int32?) {
-        ended = true; stopRecording()
+        guard !ended else { return }
+        finish()
+        events.finished(exitCode)
         status = exitCode.map { $0 == 0 ? "Finished" : "Exited (\($0))" } ?? "Disconnected"
         onExit?(exitCode)
     }
     func processFailedToStart(source:TerminalView,error:LocalProcessError) {
-        ended=true; stopRecording(); status="Failed to start"; problem=String(describing:error)
+        failedToStart(String(describing:error))
+    }
+    private func failedToStart(_ reason: String) {
+        finish()
+        events.failedToStart()
+        status = "Failed to start"
+        problem = reason
     }
     func sizeChanged(source:LocalProcessTerminalView,newCols:Int,newRows:Int) {
         DispatchQueue.main.async { [weak self] in self?.dimensions = "\(newCols) × \(newRows)" }

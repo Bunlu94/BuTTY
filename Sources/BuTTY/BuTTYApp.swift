@@ -18,6 +18,18 @@ import SwiftTerm
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
 }
+private struct RestartCommand: View {
+    @ObservedObject var tab: Session
+    let workspace: Workspace
+    let split: Bool
+
+    var body: some View {
+        Button(split ? "Restart Session — \(tab.spec.title)" : "Restart Session") {
+            workspace.restart(tab)
+        }.disabled(!tab.ended || tab.spec.profile == nil)
+    }
+}
+
 struct Shortcuts:Commands {
     @ObservedObject var w:Workspace
     @ObservedObject var updates: BuTTYUpdates
@@ -33,7 +45,7 @@ struct Shortcuts:Commands {
         }
         CommandGroup(replacing:.newItem) {
             Button("New Session…"){w.fresh()}.keyboardShortcut("n")
-            Button("Change Settings…"){w.home(w.commandTarget?.spec.profile)}.keyboardShortcut("k")
+            Button("Change Settings…"){w.show(.settings, for:w.commandTarget)}.keyboardShortcut("k").disabled(w.active == nil)
             Button("Serial"){w.fresh(.serial)}.keyboardShortcut("s",modifiers:[.command,.option])
             Button("Local Terminal"){var p=Profile();p.kind = .local;w.connect(p)}.keyboardShortcut("t")
             Divider()
@@ -47,6 +59,9 @@ struct Shortcuts:Commands {
             Button("Previous Tab"){w.cycle(-1)}.keyboardShortcut("[",modifiers:[.command,.shift])
             Button("Next Tab"){w.cycle(1)}.keyboardShortcut("]",modifiers:[.command,.shift])
             Button("Duplicate Session"){w.duplicateSession()}.disabled(w.active?.spec.profile == nil && w.aux?.spec.profile == nil).keyboardShortcut("d",modifiers:[.command,.shift])
+            if let t = w.active { RestartCommand(tab:t, workspace:w, split:w.aux != nil) }
+            if let t = w.aux { RestartCommand(tab:t, workspace:w, split:true) }
+            Button("Event Log…"){w.show(.events, for:w.commandTarget)}.disabled(w.active == nil)
             Button("Close Session"){if let t=w.commandTarget {w.close(t)}}.keyboardShortcut("w",modifiers:[.command,.shift]).disabled(w.commandTarget == nil)
             Divider()
             Button("Find…"){w.commandTarget?.search()}.disabled(w.commandTarget==nil).keyboardShortcut("f")
