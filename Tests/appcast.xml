@@ -5,26 +5,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>BuTTY</title>
     <sparkle:bundleIdentifier>app.butty.mac</sparkle:bundleIdentifier>
     <item>
-      <title>BuTTY 0.4.1</title>
-      <pubDate>Fri, 25 Dec 2026 06:59:06 GMT</pubDate>
-      <sparkle:version>7</sparkle:version>
-      <sparkle:shortVersionString>0.4.1</sparkle:shortVersionString>
+      <title>BuTTY 0.5.0</title>
+      <pubDate>Fri, 25 Dec 2026 07:27:35 GMT</pubDate>
+      <sparkle:version>8</sparkle:version>
+      <sparkle:shortVersionString>0.5.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text">BuTTY 0.4.1 · Stability fixes
+      <description sparkle:format="plain-text">BuTTY 0.5.0 · Session controls
 
-• SCP, SFTP and Rlogin now ask for a missing destination username before connecting. The SFTP proxy setting selects the correct client.
-• Copy All and Export keep long commands intact. Reset Terminal preserves normal scrollback.
-• Serial disconnects and Raw/Telnet TCP resets leave the last output visible with “Only on clean exit”.
+• Save fonts, colours and terminal settings per profile. Press ⌘K to edit a tab without disconnecting.
+• Restart an ended session in the same tab with its history and split view intact.
+• Session → Event Log shows exit codes and possible disconnect causes.
+• Plink and PSFTP now use each session’s keepalive interval. Set it to 0 to disable.
 
-BuTTY 0.4.1 · Kararlılık düzeltmeleri
+BuTTY 0.5.0 · Oturum yönetimi
 
-• SCP, SFTP ve Rlogin bağlantılarında kullanıcı adı boşsa bağlantıdan önce sorulur. SFTP için proxy ekranında doğru istemci seçilir.
-• Copy All ve Export uzun komutları bölmez. Reset Terminal normal terminal geçmişini korur.
-• “Only on clean exit” seçiliyken seri bağlantı koparsa veya Raw/Telnet bağlantısı TCP reset ile kesilirse son çıktı görünür kalır.</description>
-      <enclosure url="https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.zip" type="application/octet-stream" length="4650461" sparkle:edSignature="AtbfGzdcmUJoI8e3Bs2t18t2BJ2X0WyCWI57WfS9J8kNjubPPVwP9KCwQvW+OAhy++BncmtFJ+xO1EDoedPPCg=="></enclosure>
+• Yazı tipini, renkleri ve terminal ayarlarını profile özel kaydet. Açık sekmede ⌘K ile bağlantıyı kesmeden düzenle.
+• Sonlanan bağlantıyı geçmişi ve yan yana görünümü koruyarak aynı sekmede yeniden başlat.
+• Session → Event Log ile çıkış kodunu ve olası kopma nedenlerini incele.
+• Plink ve PSFTP, oturuma tanımlı keepalive aralığını kullanır. Kapatmak için 0 gir.</description>
+      <enclosure url="https://github.com/Bunlu94/BuTTY/releases/download/v0.5.0/BuTTY-0.5.0-macOS-arm64.zip" type="application/octet-stream" length="4728610" sparkle:edSignature="pRM9Y4Mz47gGzbMgNIfcwK3PU79aEckVuGqtasaLHjvJLYfHJN9Ut8zx8OjAilGsTxS8fPw0CT22TyL9WBdtBA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 7ww499FoIglMZN5KOLg0rD5Tc8eyuE37kXlfN62QQ3fSAbW5tw4PO4q12v5y97VWgV5DTp1xzTsSiIZ4JfyjAg==
-length: 1961
+edSignature: sC25tPZAT7ORjlhqtCbEeAqC74ajbTydVmnFsNbZhdBFAH3/YfiOMDZ+mvXm5WlfuCs4sY2uUU0Yb8fIRoPRAA==
+length: 1979
 -->
