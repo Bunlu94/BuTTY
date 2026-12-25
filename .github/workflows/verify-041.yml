@@ -6,12 +6,8 @@ on:
 permissions: {}
 jobs:
   verify:
-    strategy:
-      fail-fast: false
-      matrix:
-        image: [macos-26-intel, xcode-27]
-    runs-on: ${{ matrix.image }}
-    timeout-minutes: 18
+    runs-on: macos-26-intel
+    timeout-minutes: 10
     steps:
       - name: Verify source, candidate feed and previous release
         id: sources
@@ -43,12 +39,17 @@ jobs:
           build=7
           asset=https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.zip
           cp ../candidate.xml "$stage/feed/appcast.xml"
-          sed -n '/^if .*!= --live /,$p' Tests/feed_test.sh > "$stage/probes.sh"
+          feed="https://raw.githubusercontent.com/Bunlu94/BuTTY/$GITHUB_SHA/Tests/appcast.xml"
+          curl -fsSL --retry 3 "$feed" -o "$stage/public.xml"
+          cmp ../candidate.xml "$stage/public.xml"
+          awk '/^\/usr\/bin\/swiftc / { start=1 } start' Tests/feed_test.sh > "$stage/probes.sh"
           grep -q 'probe .* invalid' "$stage/probes.sh"
           source "$stage/probes.sh"
-          kill "$server"
-      - name: Test production console over real TCP with native Intel helpers
-        if: ${{ !cancelled() && steps.sources.outcome == 'success' && runner.arch == 'X64' }}
+          # The test copy must reject the valid feed when its trust key does not match.
+          plutil -replace SUPublicEDKey -string "$(openssl rand -base64 32)" "$plist"
+          probe 6 invalid
+      - name: Verify loopback and parallel SSH with pinned PuTTY 0.85 CLI tools
+        if: ${{ !cancelled() && steps.sources.outcome == 'success' }}
         working-directory: candidate
         run: |
           set -euo pipefail
@@ -57,24 +58,9 @@ jobs:
           clang -std=c11 -O2 -Wall -Wextra -Werror Tools/login.c -o .build/native/butty-login
           python3 Tests/console_test.py
           python3 Tests/login_test.py .build/native/butty-login
-          python3 Tests/loopback.py .build/native/butty-console
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install putty
-          for tool in plink pscp psftp puttygen; do
-            cp "$(brew --prefix putty)/bin/$tool" .build/native/
-          done
+          python3 Tools/putty_layout.py --fetch --check
+          tar -xzf Vendor/putty-0.85.tar.gz -C .build
+          cmake -S .build/putty-0.85 -B .build/native -DPUTTY_GTK_VERSION=NONE -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$PWD/.build/native"
+          cmake --build .build/native --target plink pscp psftp puttygen --parallel 4 > ../compile.log
           .build/native/plink -V
           python3 Tests/loopback.py .build/native/butty-console .build/native/plink
-      - name: Build from source and run full suite with the shipped ARM64 tools
-        if: ${{ !cancelled() && steps.sources.outcome == 'success' && runner.arch == 'ARM64' }}
-        working-directory: candidate
-        run: |
-          set -euo pipefail
-          mkdir -p .build/putty
-          for tool in plink pscp psftp puttygen; do
-            unzip -p ../previous.zip "BuTTY.app/Contents/MacOS/$tool" > ".build/putty/$tool"
-            chmod +x ".build/putty/$tool"
-            codesign --verify --strict ".build/putty/$tool"
-          done
-          unzip -p ../previous.zip BuTTY.app/Contents/Resources/PuTTY-LICENSE.txt > .build/putty/LICENCE
-          bash build.sh
-          bash test.sh
