@@ -14,8 +14,11 @@ enum TerminalHistory {
     // Feed the emulator locally. DECSTR resets modes without discarding the
     // normal buffer like RIS does. Also leave full-screen and mouse modes.
     static func resetSequence(alternate: Bool) -> String {
-        let normal = alternate ? "\u{1B}[?1049l" : ""
-        return normal + "\u{1B}[?1000;1004;1006;2004;2026l\u{1B}[!p"
+        // SwiftTerm stores Kitty keyboard modes per buffer. Popping past
+        // its 16-entry limit also clears the mode below the last entry.
+        let clearKeyboard = "\u{1B}[<17u"
+        let normal = alternate ? clearKeyboard + "\u{1B}[?1049l" : ""
+        return normal + clearKeyboard + "\u{1B}[?5;1000;1004;1006;2004;2026l\u{1B}[!p"
     }
 
     static func text(snapshot: (TerminalContentRegion) -> TerminalContentSnapshot?) -> String? {
