@@ -1,0 +1,69 @@
+name: Verify BuTTY 0.5.0 candidate
+on:
+  push:
+    branches: [check-050-c64d900]
+    paths: [.github/workflows/verify-050.yml]
+permissions: {}
+jobs:
+  verify:
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - name: Verify source, candidate feed and previous release
+        id: sources
+        run: |
+          set -euo pipefail
+          git clone -q --single-branch --branch butty-0.5.0 --depth=2 https://github.com/Bunlu94/BuTTY.git candidate
+          cd candidate
+          git checkout --detach be18acbe9d4e6dba19acd62f7f9d0afda0965ce2
+          git rev-parse HEAD^{tree}
+          test "$(git rev-parse HEAD^{tree})" = c64d900715a3cc2373654569516f2570f74905f1
+          git fetch -q --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:Tests/appcast.xml" > ../candidate.xml
+          echo '184b911cfe3820a4d3631568d96c79fa26354e8499f98a2ace2794c9acd8b8e2  ../candidate.xml' | shasum -a 256 -c -
+          curl -fsSL --retry 3 -o ../previous.zip https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.zip
+          echo '970cc30a2a408a48c5f170b4c4cb14f48b44a2b1224ce87bd3bd057da8d85cb1  ../previous.zip' | shasum -a 256 -c -
+          swiftc --version
+      - name: Check signed feed with previous release framework and public key
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          app="$stage/BuTTY.app"
+          mkdir -p "$stage/home/Library/Preferences" "$stage/feed" .build/cache .build/sparkle
+          ditto -x -k ../previous.zip "$stage"
+          codesign --verify --deep --strict "$app"
+          plist="$app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = 7
+          ditto "$app/Contents/Frameworks/Sparkle.framework" .build/sparkle/Sparkle.framework
+          build=8
+          asset=https://github.com/Bunlu94/BuTTY/releases/download/v0.5.0/BuTTY-0.5.0-macOS-arm64.zip
+          cp ../candidate.xml "$stage/feed/appcast.xml"
+          feed="https://raw.githubusercontent.com/Bunlu94/BuTTY/$GITHUB_SHA/Tests/appcast.xml"
+          curl -fsSL --retry 3 "$feed" -o "$stage/public.xml"
+          cmp ../candidate.xml "$stage/public.xml"
+          awk '/^\/usr\/bin\/swiftc / { start=1 } start' Tests/feed_test.sh > "$stage/probes.sh"
+          grep -q 'probe .* invalid' "$stage/probes.sh"
+          source "$stage/probes.sh"
+          # The test copy must reject the valid feed when its trust key does not match.
+          plutil -replace SUPublicEDKey -string "$(openssl rand -base64 32)" "$plist"
+          probe 7 invalid
+      - name: Verify loopback and parallel SSH with pinned PuTTY 0.85 CLI tools
+        if: ${{ !cancelled() && steps.sources.outcome == 'success' }}
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          mkdir -p .build/native
+          clang -O2 -Wall -Wextra -Werror Tools/console.c -o .build/native/butty-console
+          clang -std=c11 -O2 -Wall -Wextra -Werror Tools/login.c -o .build/native/butty-login
+          python3 Tests/console_test.py
+          python3 Tests/login_test.py .build/native/butty-login
+          python3 Tools/putty_layout.py --fetch --check
+          tar -xzf Vendor/putty-0.85.tar.gz -C .build
+          cmake -S .build/putty-0.85 -B .build/native -DPUTTY_GTK_VERSION=NONE -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$PWD/.build/native"
+          cmake --build .build/native --target plink pscp psftp puttygen --parallel 4 > ../compile.log
+          .build/native/plink -V
+          python3 Tests/loopback.py .build/native/butty-console .build/native/plink
+          swiftc -swift-version 5 -module-cache-path .build/cache Sources/BuTTY/Models.swift Sources/BuTTY/TerminalSettings.swift Tests/ModelTests.swift -o .build/native/ModelTests
+          .build/native/ModelTests "$PWD/.build/native/plink"
