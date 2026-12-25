@@ -26,13 +26,13 @@ done
 /usr/bin/swiftc -swift-version 5 -parse-as-library -module-cache-path .build/cache \
     -I .build -L .build -lSwiftTerm -F .build/sparkle -framework Sparkle \
     -Xlinker -rpath -Xlinker "$app/Contents/Frameworks" \
-    "${sources[@]}" Tests/TerminalTests.swift Tests/UpdateTests.swift -o "$stage/UpdateTests"
+    "${sources[@]}" Tests/TerminalTests.swift Tests/EventLogTests.swift Tests/SessionTests.swift Tests/UpdateTests.swift -o "$stage/UpdateTests"
 "$stage/UpdateTests" "$app/Contents/Info.plist"
 /bin/bash Tests/update_test.sh "$app"
 if [[ $# == 1 ]]; then exit 0; fi
-compile=(/usr/bin/swiftc -swift-version 5 -module-cache-path .build/cache Sources/BuTTY/Models.swift)
+compile=(/usr/bin/swiftc -swift-version 5 -module-cache-path .build/cache Sources/BuTTY/Models.swift Sources/BuTTY/TerminalSettings.swift)
 "${compile[@]}" Tests/ModelTests.swift -o .build/ModelTests
-.build/ModelTests
+.build/ModelTests "$bin/plink"
 "${compile[@]}" Sources/BuTTY/Migration.swift Tests/MigrationTests.swift -o .build/MigrationTests
 .build/MigrationTests
 python3 Tests/login_test.py "$bin/butty-login"

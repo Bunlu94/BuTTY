@@ -42,8 +42,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>app.butty.mac</string>
 <key>CFBundleIconFile</key><string>PuTTY.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.4.1</string>
-<key>CFBundleVersion</key><string>7</string>
+<key>CFBundleShortVersionString</key><string>0.5.0</string>
+<key>CFBundleVersion</key><string>8</string>
 <key>SUFeedURL</key><string>https://raw.githubusercontent.com/Bunlu94/BuTTY/main/appcast.xml</string>
 <key>SUPublicEDKey</key><string>PliBhZ2tWKkAn/S3SsZh3Jku2ta+fLYhPRJdY884HeQ=</string>
 <key>SUEnableAutomaticChecks</key><true/>

@@ -2,7 +2,7 @@
 
 **A native macOS terminal for network engineers who miss the PuTTY workflow.**
 
-[Turkish guide / Türkçe rehber](README.tr.md) · **0.4.1** · Experimental · Apple Silicon · macOS 14+
+[Turkish guide / Türkçe rehber](README.tr.md) · **0.5.0** · Experimental · Apple Silicon · macOS 14+
 
 Enter an IP address, choose **SSH**, and click **Open**. BuTTY asks for your username in the terminal. If a switch is still on the bench, choose **Serial** instead, select your USB console cable, and set the baud rate.
 
@@ -10,11 +10,19 @@ You can keep the serial console open while you test the management IP over SSH. 
 
 ## Install and update
 
-[Download BuTTY 0.4.1 for Apple Silicon](https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.dmg). Open the disk image and drag BuTTY to Applications. If you already have 0.3.1, quit it and replace the existing app in the same folder once. Eject the image before opening BuTTY. This experimental build is ad hoc signed and has no Apple notarization. macOS may block first launch. [Apple’s guidance](https://support.apple.com/en-us/102445) explains the warning.
+[Download BuTTY 0.5.0 for Apple Silicon](https://github.com/Bunlu94/BuTTY/releases/download/v0.5.0/BuTTY-0.5.0-macOS-arm64.dmg). Open the disk image and drag BuTTY to Applications. If you already have 0.3.1, quit it and replace the existing app in the same folder once. Eject the image before opening BuTTY. This experimental build is ad hoc signed and has no Apple notarization. macOS may block first launch. [Apple’s guidance](https://support.apple.com/en-us/102445) explains the warning.
 
 From 0.4.0 onward, BuTTY checks GitHub for a signed feed daily while running. Use **BuTTY → Check for Updates…** at any time, or toggle **Automatically Check for Updates** in the same menu. Review the release notes and choose whether to install. A restart waits for all sessions and transfers to finish. Profiles and preferences stay in place. This feed includes the project's experimental releases selected by the maintainer.
 
 The feed and update archive each require a valid signature. GitHub receives the update request. No connection profiles, hostnames from your sessions or terminal content are sent to the update service.
+
+## Changes in 0.5.0
+
+- **Session settings.** Save a font, colours, keyboard behaviour and scrollback with each profile. Existing sessions inherit the app defaults until edited. Use **⌘,** to change those defaults.
+- **Live changes.** Press **⌘K** in the target tab and choose **Apply**. Tick **Also save** to reuse the settings next time. Choose **Use App Defaults** to restore inheritance. Regional indicator width takes effect in a new terminal.
+- **Restart Session** reconnects an ended session in its original tab, retaining scrollback and split panes. Choose **Never** under **Close window on exit** to keep tabs after normal exits too.
+- **Session → Event Log** keeps up to 256 events per tab in memory, including exit status and possible causes inferred from recent client messages. It keeps no transcript. Terminal recording is separate.
+- **Connection** sets the SSH keepalive interval for Plink, PSFTP and OpenSSH. Use 0 to switch it off. Each Plink or PSFTP session gets an independent temporary settings file. Existing PuTTY host keys stay in place.
 
 ## Changes in 0.4.1
 
@@ -47,6 +55,7 @@ The feed and update archive each require a valid signature. GitHub receives the 
 | --- | --- |
 | New session | ⌘ N |
 | Duplicate session | ⇧ ⌘ D |
+| Change terminal settings in the current tab | ⌘ K |
 | Close the selected session | ⇧ ⌘ W |
 | Open a serial connection setup | ⌥ ⌘ S |
 | Find in the terminal | ⌘ F |
