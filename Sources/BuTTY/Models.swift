@@ -36,6 +36,10 @@ struct Forward: Codable, Hashable, Identifiable {
 
 enum CloseOnExit: String, CaseIterable {
     case always, never, clean
+
+    func shouldClose(exitCode: Int32?) -> Bool {
+        self == .always || (self == .clean && exitCode == 0)
+    }
 }
 
 private struct ProfileError: LocalizedError {
@@ -43,7 +47,7 @@ private struct ProfileError: LocalizedError {
     init(_ message: String) { errorDescription = message }
 }
 
-private enum Endpoint {
+enum Endpoint {
     static func trimmed(_ s: String) -> String {
         s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -121,6 +125,23 @@ private enum Endpoint {
     }
 }
 
+/// All remote clients use the same local prompt when the target has no user.
+/// An explicit username is already part of the backend's validated arguments.
+enum RemoteClient: String {
+    case plink, openssh, psftp, sftp, pscp, scp
+
+    func launch(in bin: URL, user: String, args: [String]) -> (executable: String, args: [String]) {
+        if user.isEmpty {
+            return (bin.appendingPathComponent("butty-login").path, [rawValue] + args)
+        }
+        switch self {
+        case .plink, .psftp, .pscp: return (bin.appendingPathComponent(rawValue).path, args)
+        case .openssh: return ("/usr/bin/ssh", args)
+        case .sftp, .scp: return ("/usr/bin/" + rawValue, args)
+        }
+    }
+}
+
 struct Profile: Identifiable, Codable, Hashable {
     var id = UUID()
     var name = ""
@@ -159,9 +180,15 @@ struct Profile: Identifiable, Codable, Hashable {
     }
 
     var usesPlink: Bool {
-        let ppk = Endpoint.trimmed(identity).lowercased().hasSuffix(".ppk")
-        if kind == .sftp { return usePSFTP == true || ppk }
-        return kind == .ssh && (usePlink == true || ppk)
+        get {
+            let ppk = Endpoint.trimmed(identity).lowercased().hasSuffix(".ppk")
+            if kind == .sftp { return usePSFTP == true || ppk }
+            return kind == .ssh && (usePlink == true || ppk)
+        }
+        set {
+            if kind == .sftp { usePSFTP = newValue }
+            if kind == .ssh { usePlink = newValue }
+        }
     }
 
     var title: String {
@@ -201,8 +228,8 @@ struct Profile: Identifiable, Codable, Hashable {
             var args = ["-rlogin", "-P", String(port)]
             if !target.user.isEmpty { args += ["-l", target.user] }
             args.append(target.host)
-            let executable = URL(fileURLWithPath: helper).deletingLastPathComponent().appendingPathComponent("plink").path
-            return (executable, args)
+            let bin = URL(fileURLWithPath: helper).deletingLastPathComponent()
+            return RemoteClient.plink.launch(in: bin, user: target.user, args: args)
         case .ssh, .sftp:
             return try sshLaunch(helper: helper)
         }
@@ -283,14 +310,8 @@ struct Profile: Identifiable, Codable, Hashable {
             let destination = (target.user.isEmpty ? "" : target.user + "@") + (fileTransfer ? Endpoint.bracket(target.host) : target.host)
             args += ["--", destination]
         }
-        if kind == .ssh && target.user.isEmpty {
-            // The prompt supplies -l to the selected backend, preserving its original arguments.
-            return (siblings.appendingPathComponent("butty-login").path, [plink ? "plink" : "openssh"] + args)
-        }
-        if plink {
-            return (siblings.appendingPathComponent(fileTransfer ? "psftp" : "plink").path, args)
-        }
-        return (fileTransfer ? "/usr/bin/sftp" : "/usr/bin/ssh", args)
+        let client: RemoteClient = fileTransfer ? (plink ? .psftp : .sftp) : (plink ? .plink : .openssh)
+        return client.launch(in: siblings, user: target.user, args: args)
     }
 }
 

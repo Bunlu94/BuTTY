@@ -53,7 +53,7 @@ struct Shortcuts:Commands {
             Button("Export Terminal Output…"){w.commandTarget?.exportText()}.disabled(w.commandTarget==nil)
             Button("Copy All to Clipboard"){w.commandTarget?.copyAll()}.disabled(w.active==nil)
             Button("Clear Scrollback"){w.commandTarget?.view.clearScrollback()}.disabled(w.active==nil)
-            Button("Reset Terminal"){w.commandTarget?.view.resetToInitialState()}.disabled(w.active==nil)
+            Button("Reset Terminal"){w.commandTarget?.resetTerminal()}.disabled(w.active==nil)
             Button("Start / Stop Logging"){w.commandTarget?.record()}.disabled(w.active==nil)
             Button("Send Break"){
                 guard let session=w.commandTarget, let kind=session.spec.profile?.kind, kind == .serial || kind == .telnet else {return}

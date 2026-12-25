@@ -69,11 +69,12 @@ class ConsoleTests(unittest.TestCase):
         cls.work.cleanup()
 
     @contextlib.contextmanager
-    def session(self, *args, test_device=False, pass_fds=()):
+    def session(self, *args, test_device=False, pass_fds=(), executable=None):
         with terminal() as (m, s):
             initial = tty_config(s)
             winsize(s, 112, 36)
-            proc = subprocess.Popen([str(self.bin if test_device else self.prod), *args],
+            exe = executable or (self.bin if test_device else self.prod)
+            proc = subprocess.Popen([str(exe), *args],
                                     stdin=s, stdout=s, stderr=s, close_fds=True, pass_fds=pass_fds)
             try:
                 yield m, proc
@@ -109,16 +110,19 @@ class ConsoleTests(unittest.TestCase):
                     conn.settimeout(4)
                     yield ui, proc, conn
 
+    def wait_for_serial(self, serial, proc):
+        deadline = time.monotonic() + 3
+        while termios.tcgetattr(serial)[3] & termios.ICANON:
+            if proc.poll() is not None or time.monotonic() >= deadline:
+                self.fail("serial setup failed")
+            time.sleep(.01)
+
     def test_serial_8n1_roundtrip_and_escape(self):
         with terminal() as (device, serial):
             original = tty_config(serial)
             with self.session("serial", os.ttyname(serial), "9600", "8", "none", "1", "none",
                               test_device=True) as (ui, proc):
-                until = time.monotonic()+3
-                while termios.tcgetattr(serial)[3] & termios.ICANON:
-                    if proc.poll() is not None or time.monotonic() >= until:
-                        self.fail("serial setup failed")
-                    time.sleep(.01)
+                self.wait_for_serial(serial, proc)
                 settings = termios.tcgetattr(serial)
                 self.assertEqual(settings[4:6], [termios.B9600]*2)
                 self.assertEqual(settings[2] & termios.CSIZE, termios.CS8)
@@ -133,6 +137,93 @@ class ConsoleTests(unittest.TestCase):
                 os.write(ui, ESC+b"q")
                 self.assertEqual(proc.wait(timeout=3), 0)
             self.assertEqual(original, tty_config(serial))
+
+    def test_serial_disconnect_is_not_clean_exit(self):
+        device, serial = pty.openpty()
+        try:
+            with self.session("serial", os.ttyname(serial), "115200", "8", "none", "1", "none",
+                              test_device=True) as (ui, proc):
+                self.wait_for_serial(serial, proc)
+                os.write(device, b"last console line")
+                read_until(ui, b"last console line")
+                os.close(device)
+                device = None
+                read_until(ui, "Seri bağlantı kesildi".encode())
+                self.assertEqual(proc.wait(timeout=3), 1)
+        finally:
+            if device is not None:
+                os.close(device)
+            os.close(serial)
+
+    def test_reset_drains_last_output_before_failure(self):
+        # A UNIX socketpair cannot generate a TCP RST. Inject ECONNRESET only
+        # after all payload bytes in this test executable. loopback.py also
+        # exercises the shipping binary against a real TCP reset.
+        header = Path(self.work.name) / "reset.h"
+        header.write_text("""
+#include <errno.h>
+#include <unistd.h>
+static ssize_t reset_read(int fd, void *buffer, size_t count) {
+    ssize_t result = read(fd, buffer, count);
+    if (fd > STDERR_FILENO && result == 0) { errno = ECONNRESET; return -1; }
+    return result;
+}
+#define read reset_read
+""")
+        exe = Path(self.work.name) / "reset-console"
+        subprocess.run(["/usr/bin/clang", "-Wall", "-Wextra", "-Werror", "-O2", "-DBUTTY_TEST_PTY",
+                        "-include", str(header), str(ROOT / "Tools/console.c"), "-o", str(exe)], check=True)
+        for mode in ("raw", "telnet"):
+            local, remote = socket.socketpair()
+            with self.subTest(mode=mode), local, remote:
+                with self.session(mode, "test.socketpair", str(local.fileno()), executable=exe,
+                                  pass_fds=(local.fileno(),)) as (ui, proc):
+                    local.close()
+                    payload = b"data" * 10240 + b"last line"
+                    remote.settimeout(4)
+                    remote.sendall(payload)
+                    remote.shutdown(socket.SHUT_WR)
+                    seen = read_until(ui, "uzak uç tarafından sıfırlandı".encode())
+                    self.assertTrue(seen.startswith(payload + b"\r\n[BuTTY]"))
+                    self.assertEqual(proc.wait(timeout=3), 1)
+
+    def test_write_error_drains_queued_response_without_waiting_for_fin(self):
+        # Pause a peer write until the test has queued the entire response.
+        # A second keystroke releases the write with an injected reset.
+        header = Path(self.work.name) / "write-reset.h"
+        header.write_text("""
+#include <errno.h>
+#include <poll.h>
+#include <unistd.h>
+static ssize_t reset_write(int fd, const void *buffer, size_t count) {
+    if (fd <= STDERR_FILENO) return write(fd, buffer, count);
+    if (write(fd, buffer, count) < 0) return -1;
+    struct pollfd gate = {STDIN_FILENO, POLLIN, 0};
+    errno = poll(&gate, 1, 3000) == 1 ? ECONNRESET : ETIMEDOUT;
+    return -1;
+}
+#define write reset_write
+""")
+        exe = Path(self.work.name) / "write-reset-console"
+        subprocess.run(["/usr/bin/clang", "-Wall", "-Wextra", "-Werror", "-O2", "-DBUTTY_TEST_PTY",
+                        "-include", str(header), str(ROOT / "Tools/console.c"), "-o", str(exe)], check=True)
+        for mode in ("raw", "telnet"):
+            local, remote = socket.socketpair()
+            with self.subTest(mode=mode), local, remote:
+                with self.session(mode, "test.socketpair", str(local.fileno()), executable=exe,
+                                  pass_fds=(local.fileno(),)) as (ui, proc):
+                    local.close()
+                    remote.settimeout(3)
+                    remote.sendall(b"ready")
+                    read_until(ui, b"ready")
+                    os.write(ui, b"k")
+                    self.assertEqual(remote.recv(1), b"k")
+                    payload = b"data" * 1536 + b"last line"
+                    remote.sendall(payload)
+                    os.write(ui, b"x")
+                    seen = read_until(ui, "uzak uç tarafından sıfırlandı".encode())
+                    self.assertTrue(seen.startswith(payload + b"\r\n[BuTTY]"), f"received {len(seen)} bytes")
+                    self.assertEqual(proc.wait(timeout=3), 1)
 
     def test_validations(self):
         for args in [

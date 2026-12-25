@@ -26,7 +26,7 @@ done
 /usr/bin/swiftc -swift-version 5 -parse-as-library -module-cache-path .build/cache \
     -I .build -L .build -lSwiftTerm -F .build/sparkle -framework Sparkle \
     -Xlinker -rpath -Xlinker "$app/Contents/Frameworks" \
-    "${sources[@]}" Tests/UpdateTests.swift -o "$stage/UpdateTests"
+    "${sources[@]}" Tests/TerminalTests.swift Tests/UpdateTests.swift -o "$stage/UpdateTests"
 "$stage/UpdateTests" "$app/Contents/Info.plist"
 /bin/bash Tests/update_test.sh "$app"
 if [[ $# == 1 ]]; then exit 0; fi

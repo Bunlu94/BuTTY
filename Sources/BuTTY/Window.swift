@@ -136,7 +136,7 @@ struct SessionPanel:View {
                     }
                     Button("Export Terminal Output…"){session.exportText()}
                     Button("Clear Scrollback"){session.view.clearScrollback()}
-                    Button("Reset Terminal"){session.view.resetToInitialState()}
+                    Button("Reset Terminal"){session.resetTerminal()}
                     Button("Komut kitaplığı"){w.sheet = .snippets}
                     if let log=session.capture {Button("Kaydı Finder’da göster"){NSWorkspace.shared.activateFileViewerSelecting([log.path])}}
                     Divider()

@@ -214,7 +214,7 @@ enum Pane: String, Identifiable {
         }
         let tab = Session(RunSpec(title:title, executable:spec.executable, args:spec.args, profile:spec.profile))
         tab.onExit = { [weak self, weak tab] code in
-            guard let policy=tab?.spec.profile?.exitPolicy, policy == .always || (policy == .clean && code == 0) else { return }
+            guard tab?.spec.profile?.exitPolicy.shouldClose(exitCode: code) == true else { return }
             DispatchQueue.main.async { [weak self, weak tab] in
                 guard let self, let tab, self.tabs.contains(where:{$0.id==tab.id}) else {return}
                 self.close(tab)

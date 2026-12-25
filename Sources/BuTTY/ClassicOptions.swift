@@ -88,8 +88,8 @@ struct ClassicOptions: View {
                 }.disabled(!w.draft.kind.usesSSH && w.draft.kind != .rlogin)
                 Text("You can also enter user@host in the Session page. Use the same username in both places, or leave one blank.")
                     .fixedSize(horizontal: false, vertical: true)
-                if w.draft.kind == .ssh {
-                    Text("Leave both usernames blank for the SSH terminal to ask “login as:” each time.")
+                if w.draft.kind.usesSSH || w.draft.kind == .rlogin {
+                    Text("Leave both usernames blank for the terminal to ask “login as:” each time.")
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -109,7 +109,7 @@ struct ClassicOptions: View {
                     Text("ProxyJump requires OpenSSH. A PPK private key must first be converted to OpenSSH format.")
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
-                        Button("Use OpenSSH") { w.draft.usePlink = false }
+                        Button("Use OpenSSH") { w.draft.usesPlink = false }
                             .disabled(w.draft.identity.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasSuffix(".ppk"))
                         Button("Key conversion tools…") { w.sheet = .tools }
                     }
@@ -123,13 +123,13 @@ struct ClassicOptions: View {
             sshContext
             ClassicGroup("SSH client") {
                 if w.draft.kind == .sftp {
-                    Picker("SFTP client", selection: Binding(get: { w.draft.usesPlink }, set: { w.draft.usePSFTP = $0 })) {
+                    Picker("SFTP client", selection: $w.draft.usesPlink) {
                         Text("PuTTY PSFTP").tag(true)
                         Text("OpenSSH SFTP").tag(false)
                     }.pickerStyle(.radioGroup).labelsHidden()
                     Text("A .ppk key selects PSFTP automatically.")
                 } else {
-                    Picker("SSH client", selection: Binding(get: { w.draft.usesPlink }, set: { w.draft.usePlink = $0 })) {
+                    Picker("SSH client", selection: $w.draft.usesPlink) {
                         Text("PuTTY Plink").tag(true)
                         Text("OpenSSH").tag(false)
                     }.pickerStyle(.radioGroup).labelsHidden().disabled(w.draft.kind != .ssh)
@@ -415,8 +415,7 @@ struct ClassicOptions: View {
         panel.showsHiddenFiles = true
         guard panel.runModal() == .OK, let path = panel.url?.path else { return }
         w.draft.identity = path
-        if w.draft.kind == .ssh { w.draft.usePlink = path.lowercased().hasSuffix(".ppk") }
-        if w.draft.kind == .sftp { w.draft.usePSFTP = path.lowercased().hasSuffix(".ppk") }
+        w.draft.usesPlink = path.lowercased().hasSuffix(".ppk")
     }
 
     private func serialPreset(_ speed: Int) {

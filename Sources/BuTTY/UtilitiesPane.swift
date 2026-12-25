@@ -104,7 +104,7 @@ struct UtilitiesPane: View {
                 }
                 HStack(spacing: 12) {
                     labeledField("Cihaz / IP", placeholder: "192.168.1.1", text: $host)
-                    labeledField("Kullanıcı", placeholder: "admin", text: $user)
+                    labeledField("Kullanıcı", placeholder: "Boşsa terminalde sor", text: $user)
                         .frame(width: 160)
                     labeledField("Port", placeholder: "22", text: $port)
                         .frame(width: 66)
@@ -305,23 +305,11 @@ struct UtilitiesPane: View {
     }
 
     private func transfer() {
-        let login = host.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "@")
-        guard (1...2).contains(login.count), let addressInput = login.last else {
-            error = "Hedefi sunucu veya kullanıcı@sunucu biçiminde girin."; return
-        }
-        var h = addressInput
-        if h.hasPrefix("["), h.hasSuffix("]") { h = String(h.dropFirst().dropLast()) }
-        var u = user.trimmingCharacters(in: .whitespacesAndNewlines)
-        if login.count == 2 {
-            guard !login[0].isEmpty, u.isEmpty || u == login[0] else {
-                error = "İki farklı kullanıcı adı girdiniz. Birini kaldırın."; return
-            }
-            u = login[0]
-        }
+        let target: (user: String, host: String)
+        do { target = try Endpoint.login(host, user: user) }
+        catch { self.error = error.localizedDescription; return }
+        let (u, h) = target
         guard validHost(h) else { error = "Geçerli bir cihaz adı veya IP adresi girin."; return }
-        guard u.isEmpty || matches(u, "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$") else {
-            error = "Kullanıcı adında yalnızca harf, sayı, alt çizgi, nokta ve tire kullanın."; return
-        }
         guard let p = Int(port), (1...65535).contains(p) else { error = "Port 1–65535 arasında olmalı."; return }
         guard validRemotePath(remotePath) else {
             error = "Uzak yol / ile başlamalı; harf, sayı, /, _, - ve . içermeli. .. kullanmayın."; return
@@ -360,8 +348,7 @@ struct UtilitiesPane: View {
             args += ["-i", key]
         }
         if !j.isEmpty { args += ["-J", j] }
-        let address = h.contains(":") ? "[\(h)]" : h
-        let remote = (u.isEmpty ? "" : u + "@") + address + ":" + remotePath
+        let remote = (u.isEmpty ? "" : u + "@") + Endpoint.bracket(h) + ":" + remotePath
         // PuTTY 0.85 pscp.c advances arglistpos a second time on "--", dropping
         // the first operand. Both operands here must be non-option, literal paths.
         guard local.hasPrefix("/"), !remote.hasPrefix("-") else {
@@ -369,7 +356,10 @@ struct UtilitiesPane: View {
         }
         if !pscp { args.append("--") }
         args += uploading ? [local, remote] : [remote, local]
-        launch((pscp ? "PSCP · " : "SCP · ") + h, pscp ? bundledPSCP : "/usr/bin/scp", args)
+        let client: RemoteClient = pscp ? .pscp : .scp
+        let bin = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS")
+        let call = client.launch(in: bin, user: u, args: args)
+        launch((pscp ? "PSCP · " : "SCP · ") + h, call.executable, call.args)
     }
 
     private func createKey() {

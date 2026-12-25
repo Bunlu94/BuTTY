@@ -131,15 +131,50 @@ enum ModelTests {
             options.kind = .sftp
             options.forwards = []
             let sftpLogin = try options.launch(helper: helper)
-            precondition(sftpLogin.executable == "/usr/bin/sftp")
+            precondition(sftpLogin.executable == loginPath && sftpLogin.args.first == "sftp")
             let transfer = sftpLogin.args
             precondition(transfer.contains("IdentityAgent=none"))
             precondition(!transfer.contains("-t") && !transfer.contains("-T") && !transfer.contains("-N"))
             options.usePSFTP = true
             let psftpLogin = try options.launch(helper: helper)
-            precondition(psftpLogin.executable == "/App/path with spaces/psftp")
-            precondition(psftpLogin.args == ["-2", "-P", "22", "-noagent", "host.example"])
+            precondition(psftpLogin.executable == loginPath)
+            precondition(psftpLogin.args == ["psftp", "-2", "-P", "22", "-noagent", "host.example"])
+
+            // The Proxy panel and client picker must change only the active protocol.
+            options.usesPlink = false
+            precondition(!options.usesPlink && options.usePSFTP == false && options.usePlink == plink)
+            options.jump = "ops@jump.example"
+            let proxySFTP = try options.launch(helper: helper)
+            precondition(proxySFTP.args.first == "sftp" && proxySFTP.args.contains("-J"))
+            options.identity = ppk.path
+            precondition(options.usesPlink)
+            reject("automatic PSFTP with ProxyJump") { _ = try options.launch(helper: helper) }
+            options.jump = ""
+            options.host = "[2001:db8::1]"
+            let promptedPPK = try options.launch(helper: helper)
+            precondition(promptedPPK.executable == loginPath && promptedPPK.args.first == "psftp")
+            precondition(promptedPPK.args.contains(ppk.path) && promptedPPK.args.last == "2001:db8::1")
+            options.user = "2ops+lab"
+            let namedPPK = try options.launch(helper: helper)
+            precondition(namedPPK.executable == "/App/path with spaces/psftp")
+            precondition(namedPPK.args.contains("-l") && namedPPK.args.contains("2ops+lab"))
         }
+
+        let bin = URL(fileURLWithPath: helper).deletingLastPathComponent()
+        for client in [RemoteClient.scp, .pscp] {
+            let target = try Endpoint.login(" [2001:db8::1] ", user: "   ")
+            let remote = Endpoint.bracket(target.host) + ":/backup"
+            let args = (client == .pscp ? ["-ssh", "-2", "-scp"] : ["-O", "--"]) + [remote, "/path with spaces"]
+            let ask = client.launch(in: bin, user: target.user, args: args)
+            precondition(ask.executable == loginPath && ask.args == [client.rawValue] + args)
+            let named = try Endpoint.login("2ops+lab@host.example")
+            let direct = client.launch(in: bin, user: named.user, args: ["/local", "2ops+lab@host.example:/dest"])
+            precondition(direct.executable == (client == .pscp ? "/App/path with spaces/pscp" : "/usr/bin/scp"))
+            precondition(direct.args.last == "2ops+lab@host.example:/dest")
+        }
+        reject("conflicting transfer username") { _ = try Endpoint.login("ops@host", user: "other") }
+        reject("transfer user flag") { _ = try Endpoint.login("host", user: "-o") }
+        reject("transfer option injection") { _ = try Endpoint.login("host", user: "ops\nProxyCommand=bad") }
 
         for bad in ["-oProxyCommand=foo", "host command", "example:22", "999.0.0.1", "10.0.0", "10..1.2", "::g", "[::1]:22", "a\u{0}b", "abc;ls", "@host", "bad@bad@host", "a..com", "user@-F"] {
             var c = p
@@ -194,7 +229,8 @@ enum ModelTests {
         legacy.host = "legacy.example"
         legacy.port = 1513
         let custom = try legacy.launch(helper: helper)
-        precondition(custom.args == ["-rlogin", "-P", "1513", "legacy.example"])
+        precondition(custom.executable == loginPath)
+        precondition(custom.args == ["plink", "-rlogin", "-P", "1513", "legacy.example"])
         legacy.user = "-pw"
         reject("Rlogin user option") { _ = try legacy.launch(helper: helper) }
         legacy.user = ""
@@ -223,6 +259,12 @@ enum ModelTests {
         defaults.useAgent = false
         defaults.noShell = true
         defaults.noPTY = true
+        // No status (signal) and nonzero console exit codes must keep the output visible.
+        for code: Int32? in [nil, 0, 1, 2, 255] {
+            precondition(CloseOnExit.always.shouldClose(exitCode: code))
+            precondition(!CloseOnExit.never.shouldClose(exitCode: code))
+            precondition(CloseOnExit.clean.shouldClose(exitCode: code) == (code == 0))
+        }
         for policy in CloseOnExit.allCases {
             defaults.closeOnExit = policy.rawValue
             try ProfileStore.write([defaults], to: output)

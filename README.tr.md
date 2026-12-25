@@ -1,6 +1,6 @@
 # BuTTY
 
-**0.4.0 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
+**0.4.1 · Deneysel sürüm · Apple Silicon · macOS 14 ve üzeri**
 
 BuTTY, Windows’ta PuTTY kullanan ağ yöneticileri için bağımsız bir macOS terminal uygulamasıdır. Klasik **Session** ekranından SSH veya seri konsol bağlantısı açabilirsin. Ayarların büyük bölümü İngilizce, ek araçlar ve bazı uyarılar Türkçedir.
 
@@ -8,11 +8,18 @@ Yeni kurulumlarda terminal yazısı **14 punto** ile başlar. Daha önce seçti�
 
 ## Kurulum ve otomatik güncellemeler
 
-[BuTTY 0.4.0’ı indir](https://github.com/Bunlu94/BuTTY/releases/download/v0.4.0/BuTTY-0.4.0-macOS-arm64.dmg). DMG’yi aç, BuTTY’yi Uygulamalar klasörüne sürükle ve disk görüntüsünü çıkar. 0.3.1 kullanıyorsan eski uygulamadan çıkıp aynı konumdaki kopyanın üzerine bir kez elle kur. Bu deneysel sürüm Apple noter onayı taşımadığı için macOS ilk açılışı engelleyebilir. [Apple’ın açıklamasına bak](https://support.apple.com/tr-tr/102445).
+[BuTTY 0.4.1’i indir](https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.dmg). DMG’yi aç, BuTTY’yi Uygulamalar klasörüne sürükle ve disk görüntüsünü çıkar. 0.3.1 kullanıyorsan eski uygulamadan çıkıp aynı konumdaki kopyanın üzerine bir kez elle kur. Bu deneysel sürüm Apple noter onayı taşımadığı için macOS ilk açılışı engelleyebilir. [Apple’ın açıklamasına bak](https://support.apple.com/tr-tr/102445).
 
 0.4.0’dan itibaren BuTTY açıkken her gün GitHub’daki imzalı sürüm listesini denetler. **BuTTY → Check for Updates…** ile hemen kontrol edebilir, **Automatically Check for Updates** ile günlük denetimi açıp kapatabilirsin. Projenin dağıtıma açılan deneme sürümleri de bu listede yer alır.
 
 Sürüm notlarını inceleyip kuruluma onay verdiğinde BuTTY güncelleme paketinin imzasını doğrular. Oturumlar ve dosya aktarımları bitene kadar yeniden başlamayı erteler. Kayıtlı profillerin ve yazı boyutu gibi tercihlerin korunur. Denetim sırasında GitHub’a bağlantı profillerin veya terminal içeriğin gönderilmez.
+
+## 0.4.1 sürümündeki düzeltmeler
+
+- **Kullanıcı adı** boşsa SSH, SFTP, SCP ve Rlogin hedef kullanıcı adını terminalde `login as:` ile sorar. Adı yazıp Enter’a basabilir veya bağlantı başlamadan Ctrl+C ile vazgeçebilirsin. Adı önceden girdiğinde bağlantı doğrudan açılır. Eski SCP desteği korunur.
+- **SFTP** seçiliyken Proxy ekranındaki **Use OpenSSH** düğmesi yalnızca SFTP istemcisini değiştirir. ProxyJump kullanmak için varsa PPK anahtarını önce OpenSSH biçimine dönüştür.
+- **Copy All to Clipboard** ve **Export Terminal Output** ekrana sığmadığı için bölünen satırları birleştirir. Cihazdan gelen satır sonlarını korur. **Reset Terminal** normal ekran geçmişini koruyarak terminal modlarını sıfırlar. Geçmişi silmek için **Clear Scrollback** kullan.
+- **Only on clean exit** seçiliyken beklenmedik seri bağlantı kopmalarında ve Raw veya Telnet bağlantısı TCP reset ile kesildiğinde sekme açık kalır. Son çıktıyı ve hata mesajını görebilirsin.
 
 ## Hızlı başlangıç
 

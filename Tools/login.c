@@ -1,4 +1,4 @@
-/* Local SSH username prompt. The selected SSH client owns authentication. */
+/* Local username prompt. The selected client owns authentication. */
 #define _DARWIN_C_SOURCE 1
 #include <errno.h>
 #include <limits.h>
@@ -22,15 +22,15 @@ static void stop(int sig) {
 }
 
 /* Neither argv[0] nor PATH identifies our bundle. Resolve the running image. */
-static bool sibling_plink(char path[PATH_MAX]) {
+static bool sibling_tool(char path[PATH_MAX], const char *tool) {
     char image[PATH_MAX];
     uint32_t size = sizeof image;
     if (_NSGetExecutablePath(image, &size) != 0 || !realpath(image, path))
         return false;
     char *slash = strrchr(path, '/');
-    if (!slash || (size_t)(slash - path) + sizeof "/plink" > PATH_MAX)
+    if (!slash || (size_t)(slash - path) + 1 + strlen(tool) + 1 > PATH_MAX)
         return false;
-    strcpy(slash, "/plink");
+    strcpy(slash + 1, tool);
     struct stat st;
     return lstat(path, &st) == 0 && S_ISREG(st.st_mode) && access(path, X_OK) == 0;
 }
@@ -108,15 +108,21 @@ static int prompt(char name[USER_LIMIT + 1]) {
 int main(int argc, char **argv) {
     char sibling[PATH_MAX], name[USER_LIMIT + 1];
     char *path;
+    bool user_option = false;
     if (argc < 3) return 2;
-    if (!strcmp(argv[1], "plink")) {
-        if (!sibling_plink(sibling)) {
-            fputs("[BuTTY] Bundled Plink is unavailable.\n", stderr);
+    const char *client = argv[1];
+    if (!strcmp(client, "plink") || !strcmp(client, "psftp") || !strcmp(client, "pscp")) {
+        if (!sibling_tool(sibling, client)) {
+            fprintf(stderr, "[BuTTY] Bundled %s is unavailable.\n",
+                    !strcmp(client, "plink") ? "Plink" : client);
             return 1;
         }
         path = sibling;
-    } else if (!strcmp(argv[1], "openssh")) {
+    } else if (!strcmp(client, "openssh")) {
         path = "/usr/bin/ssh";
+    } else if (!strcmp(client, "sftp") || !strcmp(client, "scp")) {
+        path = !strcmp(client, "sftp") ? "/usr/bin/sftp" : "/usr/bin/scp";
+        user_option = true;  /* -l is a bandwidth limit for these two clients. */
     } else return 2;
 
     int result = prompt(name);
@@ -129,10 +135,17 @@ int main(int argc, char **argv) {
     char **args = calloc((size_t)argc + 2, sizeof(*args));
     if (!args || interrupted) return 1;
     args[0] = path;
-    args[1] = "-l";
-    args[2] = name;
+    char option[sizeof "User=" + USER_LIMIT];
+    if (user_option) {
+        snprintf(option, sizeof option, "User=%s", name);
+        args[1] = "-o";
+        args[2] = option;
+    } else {
+        args[1] = "-l";
+        args[2] = name;
+    }
     memcpy(args+3, argv+2, (size_t)(argc-2) * sizeof(*args));
     execv(path, args);
-    perror("[BuTTY] Could not start SSH client");
+    perror("[BuTTY] Could not start client");
     return 1;
 }
