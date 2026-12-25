@@ -5,18 +5,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>BuTTY</title>
     <sparkle:bundleIdentifier>app.butty.mac</sparkle:bundleIdentifier>
     <item>
-      <title>BuTTY 0.4.0</title>
-      <pubDate>Thu, 24 Dec 2026 08:59:18 GMT</pubDate>
-      <sparkle:version>6</sparkle:version>
-      <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
+      <title>BuTTY 0.4.1</title>
+      <pubDate>Fri, 25 Dec 2026 06:59:06 GMT</pubDate>
+      <sparkle:version>7</sparkle:version>
+      <sparkle:shortVersionString>0.4.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text">BuTTY 0.4.0 checks daily for signed updates. You choose when to install. Active sessions and file transfers finish before restart. Use BuTTY → Check for Updates… to check now.
+      <description sparkle:format="plain-text">BuTTY 0.4.1 · Stability fixes
 
-BuTTY 0.4.0 imzalı güncellemeleri her gün kontrol eder. Kurulum için onayını bekler. Oturumlar ve dosya aktarımları bitmeden yeniden başlamaz. Elle kontrol için BuTTY → Check for Updates… seçeneğini kullan.</description>
-      <enclosure url="https://github.com/Bunlu94/BuTTY/releases/download/v0.4.0/BuTTY-0.4.0-macOS-arm64.zip" type="application/octet-stream" length="4650564" sparkle:edSignature="Ncr8kF3Kx/FBKcxGnKt5xMn/R3ZuFKJNyC5iSc6lRUYRf1PilDZZeoCaIgbTWId0UklVQ0IDu41d5hEsFPrOBQ=="></enclosure>
+• SCP, SFTP and Rlogin now ask for a missing destination username before connecting. The SFTP proxy setting selects the correct client.
+• Copy All and Export keep long commands intact. Reset Terminal preserves normal scrollback.
+• Serial disconnects and Raw/Telnet TCP resets leave the last output visible with “Only on clean exit”.
+
+BuTTY 0.4.1 · Kararlılık düzeltmeleri
+
+• SCP, SFTP ve Rlogin bağlantılarında kullanıcı adı boşsa bağlantıdan önce sorulur. SFTP için proxy ekranında doğru istemci seçilir.
+• Copy All ve Export uzun komutları bölmez. Reset Terminal normal terminal geçmişini korur.
+• “Only on clean exit” seçiliyken seri bağlantı koparsa veya Raw/Telnet bağlantısı TCP reset ile kesilirse son çıktı görünür kalır.</description>
+      <enclosure url="https://github.com/Bunlu94/BuTTY/releases/download/v0.4.1/BuTTY-0.4.1-macOS-arm64.zip" type="application/octet-stream" length="4650461" sparkle:edSignature="AtbfGzdcmUJoI8e3Bs2t18t2BJ2X0WyCWI57WfS9J8kNjubPPVwP9KCwQvW+OAhy++BncmtFJ+xO1EDoedPPCg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: UG+HYe9nALmKhkSOi8DLAcAXwMxWNNJyJH1VXxba06uH0nA/bDneSaMaXdlJnzcyMulJ6eZXce2ag7af+k/sBQ==
-length: 1548
+edSignature: 7ww499FoIglMZN5KOLg0rD5Tc8eyuE37kXlfN62QQ3fSAbW5tw4PO4q12v5y97VWgV5DTp1xzTsSiIZ4JfyjAg==
+length: 1961
 -->
